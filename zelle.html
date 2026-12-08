@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Versteck in der Zelle</title>
+<link rel="stylesheet" href="fonts/rubik.css">
+<link rel="stylesheet" href="spiel.css">
+<style>
+/* Versteckspiel in der Pflanzenzelle. Ein Gerät eröffnet den Raum (Lehrkraft/Beamer) und rechnet,
+   die iPads treten per QR-Code mit Spitznamen bei. Ausweichlösung: ein Gerät, Teams abwechselnd. */
+.start{flex:1;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+.start>div{display:flex;flex-direction:column;gap:14px;max-width:440px;width:100%}
+.start h2{margin:0;font-size:28px;font-weight:800;text-align:center;line-height:1.15}
+.start p{margin:0;text-align:center;color:var(--muted)}
+.big{font-size:20px;padding:16px 22px;background:#fff;color:var(--deep);font-weight:700;width:100%}
+.start form{display:flex;flex-direction:column;gap:8px;background:var(--deep);border-radius:16px;padding:14px}
+.start label{font-size:14px;color:var(--muted)}
+.start input{font:600 22px Rubik,system-ui,sans-serif;border:0;border-radius:10px;padding:8px 12px;min-height:50px;background:var(--deeper);color:#fff;width:100%}
+.start input#jCode{letter-spacing:.25em;text-transform:uppercase;text-align:center}
+.start input:focus{outline:3px solid var(--lime)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.ghost{background:transparent;border:2px solid var(--deep)}
+.note{background:#5a3b00;color:#ffe2a8;border-radius:10px;padding:8px 12px;font-size:14px;text-align:center;margin:8px auto 0;max-width:560px}
+
+.play{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:10px max(10px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));min-height:0}
+.cellbox{display:flex;align-items:center;justify-content:center;min-height:0;min-width:0}
+#cell{width:100%;height:100%;max-height:100%;display:block;touch-action:manipulation}
+.panel{background:var(--deep);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0}
+@media (orientation:portrait),(max-width:820px){.play{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}#cell{height:auto}}
+.panel h3{margin:0;font-size:20px;font-weight:800;line-height:1.2}
+.panel p{margin:0}
+.muted{color:var(--muted);font-size:14px}
+.score{display:flex;gap:8px}.score .pill{flex:1;padding:6px 10px}.score .pill b{font-size:24px}
+.score .pill em{display:block;font-style:normal;font-size:12px;color:var(--lime)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:8px 11px;font-size:15px;background:var(--deeper)}
+.chips button.ok{background:rgba(198,240,107,.18)}
+.chips .off{opacity:.45}
+.team{background:var(--deeper);border-radius:12px;padding:10px}
+.team h4{margin:0 0 6px;font-size:15px}
+.team .chips button,.team .chips span{background:var(--deep)}
+.team .chips span{border-radius:10px;padding:8px 11px;font-size:15px}
+.qr{background:#fff;border-radius:12px;padding:8px;width:min(100%,220px);margin:0 auto}
+.qr svg{display:block;width:100%;height:auto}
+.code{font-size:40px;font-weight:800;letter-spacing:.18em;text-align:center;line-height:1}
+.clues{display:flex;flex-direction:column;gap:8px}
+.clue{display:block;text-align:left;background:var(--deeper);border-radius:12px;padding:10px 12px;border:2px solid transparent;width:100%;font-size:15px;line-height:1.35;color:var(--ink)}
+button.clue{cursor:pointer}
+.clue.sel{border-color:var(--lime);background:rgba(198,240,107,.1)}
+.clue.mine{border-color:#fff}
+.clue .h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.clue .h b{font-size:17px}
+.clue ol{margin:0;padding-left:1.3em}
+.clue li{margin:2px 0}
+.clue .t{font-size:13px;color:var(--muted);margin-top:4px}
+.tag2{font-size:12px;border-radius:99px;padding:2px 9px;background:rgba(198,240,107,.16);color:var(--lime);white-space:nowrap}
+.tag2.found{background:#fff;color:var(--deep)}.tag2.esc{background:var(--red);color:#fff}
+.dots{letter-spacing:2px;color:var(--lime)}
+.log{font-size:14px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.log div:first-child{color:var(--ink)}
+.reveal{display:flex;flex-direction:column;gap:8px}
+.reveal div{background:var(--deeper);border-radius:12px;padding:10px 12px;font-size:15px}
+.reveal .bad{border-left:5px solid var(--red)}.reveal .good{border-left:5px solid var(--lime)}
+.status{font-size:13px;color:var(--muted);margin-top:auto}
+.go{background:#fff;color:var(--deep);font-weight:700}
+
+/* Zelle */
+.lbl{font:600 17px Rubik,system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:#062016;stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+#cell.nolbl .lbl{display:none}
+.act [data-a]{cursor:pointer}
+.hl{filter:drop-shadow(0 0 5px #c6f06b) drop-shadow(0 0 2px #c6f06b)}
+.leaf{animation:flow 14s linear infinite}
+.leaf.r{animation-direction:reverse;animation-duration:19s}
+@keyframes flow{to{stroke-dashoffset:-120}}
+@media(prefers-reduced-motion:reduce){.leaf{animation:none}}
+
+.sheet{position:fixed;inset:0;background:rgba(4,20,12,.6);display:flex;align-items:flex-end;justify-content:center;z-index:25;padding:0 10px}
+.sheet>div{background:var(--green);border-radius:20px 20px 0 0;padding:18px 18px calc(16px + env(safe-area-inset-bottom,0px));width:100%;max-width:640px;max-height:80vh;overflow:auto}
+.sheet h3{margin:0 0 4px;font-size:24px;font-weight:800}
+.sheet p{margin:0 0 12px;color:#eaf4ee}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:12px}
+.opts button{text-align:left;min-height:56px;line-height:1.25}
+.opts button small{display:block;font-size:13px;color:var(--muted);font-weight:400}
+.toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#fff;color:var(--deep);font-weight:600;border-radius:12px;padding:10px 16px;z-index:40;max-width:90vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.toast.bad{background:var(--red);color:#fff}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ Labor</a><h1>Versteck in der Zelle</h1><div class="btns"><button id="lblBtn" class="on" hidden>Namen</button><button id="qrBtn" hidden>QR</button><button id="rules">Regeln</button></div></div>
+<div class="note" id="test" hidden>Testmodus ohne Server: Verbindung klappt nur zwischen Tabs in diesem Browser.</div>
+
+<section class="start" id="start"><div>
+  <h2>Versteckspiel in der Pflanzenzelle</h2>
+  <p>Ein Team versteckt sich als Struktur in einem Organell, das andere sucht mit Hinweisen.</p>
+  <button class="big" id="create">Raum eröffnen (Lehrkraft, Beamer)</button>
+  <form id="joinForm">
+    <label for="jCode">Raumcode</label>
+    <input id="jCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
+    <label for="jNick">Spitzname (kein echter Name)</label>
+    <div class="row"><input id="jNick" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" id="dice" style="flex:0 0 auto" aria-label="Anderen Namen vorschlagen">🎲</button></div>
+    <button class="go">Beitreten</button>
+  </form>
+  <button class="ghost" id="local">Ohne Netz: ein Gerät am Beamer</button>
+</div></section>
+
+<main class="play" id="play" hidden>
+  <div class="cellbox"><svg id="cell" viewBox="0 0 1000 640" role="img" aria-label="Pflanzenzelle"></svg></div>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</main>
+
+<div class="sheet" id="sheet" hidden><div><h3 id="shT"></h3><p id="shP"></p><div class="opts" id="shB"></div><button id="shX">Abbrechen</button></div></div>
+<div class="toast" id="toast" hidden></div>
+<div class="over" id="qrOver" hidden><div><h2>Beitreten</h2><p>Mit der Kamera scannen oder den Code eingeben</p><div class="qr" id="qrBig" style="width:min(70vw,300px);margin-bottom:12px"></div><div class="code" id="qrCode" style="margin-bottom:14px"></div><button id="qrClose">Schließen</button></div></div>
+<div class="over" id="eyes" hidden><div><h2>Augen auf!</h2><p id="eyesP"></p><button id="eyesBtn">Suche starten</button></div></div>
+
+<div class="over" id="help" hidden><div><h2>So geht das Versteckspiel</h2><ul>
+  <li>Die Lehrkraft eröffnet einen Raum und zeigt den QR-Code am Beamer. Alle scannen ihn und wählen einen Spitznamen, keinen echten Namen.</li>
+  <li>Es gibt Team Weiß und Team Grün. Die Lehrkraft kann Personen durch Antippen ins andere Team schieben.</li>
+  <li><b>Verstecken:</b> Tippe auf einen Bereich der Zelle, wähle einen genauen Ort und eine Tarnung, die dort wirklich vorkommt. Eine unpassende Tarnung fällt sofort auf.</li>
+  <li><b>Suchen:</b> Jedes Versteck hat eine Hinweiskarte. Zuerst kommt ein Rätsel über die Funktion der Tarnung. Jede Fehlsuche zu einer Karte bringt einen deutlicheren Hinweis: erst den Bereich, dann die Tarnung. Nach drei Fehlsuchen ist das Versteck entkommen.</li>
+  <li>Wer an einem Ort sucht, findet alle, die sich dort verstecken.</li>
+  <li><b>Punkte:</b> Fund nach dem Rätsel 3, nach dem Bereich 2, nach der Tarnung 1. Entkommen mit passender Tarnung bringt dem versteckten Team 3.</li>
+  <li>Danach tauschen die Teams. Ohne Netz versteckt ein Team drei Verstecke auf einem Gerät, während das andere wegschaut.</li>
+</ul><button id="close">Los geht's</button></div></div>
+
+<script src="spiel.js"></script>
+<script src="supabase-config.js"></script>
+<script src="supabase.js"></script>
+<script src="qrcode.js"></script>
+<script src="netz.js"></script>
+<script src="zelle-daten.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const D=window.ZELLE,AREA={},SITE={},STRUCT={};
+D.areas.forEach(a=>{AREA[a.id]=a;a.sites.forEach(s=>SITE[s.id]={...s,area:a.id})});
+D.structs.forEach(s=>STRUCT[s.id]=s);
+const TEAM=['Weiß','Grün'];
+const MAXLOG=8;
+
+// ---------- Spiellogik (nur auf dem eröffnenden Gerät) ----------
+let S=null,SEC=null;            // S: Spielstand ohne Geheimnisse, SEC: Verstecke
+let host=false,local=false,raum='',net=null,peers=[],status='',V=null,me=Netz.id,helloT=0;
+const fresh=()=>({phase:'lobby',round:1,hideTeam:0,players:{},score:[0,0],clues:[],log:[],fb:{},reveal:null,n:0});
+const online=id=>local||peers.includes(id);
+const nickOf=id=>(S.players[id]||{}).nick||'?';
+function say(t){S.log.unshift(t);S.log.length=Math.min(S.log.length,MAXLOG)}
+function fb(id,txt,ok=true){S.fb[id]={txt,ok,n:(S.fb[id]?.n||0)+1}}
+function teamSize(t){return Object.values(S.players).filter(p=>p.team===t).length}
+
+function handle(typ,d,von){
+  d=d||{};
+  if(typ==='hello'){
+    const nick=String(d.nick||'').replace(/[<>&"]/g,'').trim().slice(0,16)||'Gast';
+    const p=S.players[von];
+    if(p&&p.nick===nick)return;
+    if(p)p.nick=nick;else S.players[von]={nick,team:teamSize(0)<=teamSize(1)?0:1};
+    return publish();
+  }
+  const p=S.players[von];if(!p)return;
+  if(typ==='hide'){
+    if(S.phase!=='hide'||p.team!==S.hideTeam||!SITE[d.site]||!STRUCT[d.struct])return;
+    SEC.hide[von]={site:d.site,struct:d.struct};
+    fb(von,`Versteckt als ${STRUCT[d.struct].name} (${SITE[d.site].name}).`);
+    const hiders=Object.keys(S.players).filter(id=>S.players[id].team===S.hideTeam&&online(id));
+    if(hiders.length&&hiders.every(id=>SEC.hide[id]))return startSeek();
+    return publish();
+  }
+  if(typ==='search'){
+    if(S.phase!=='seek'||p.team===S.hideTeam||!SITE[d.site])return;
+    const c=S.clues.find(c=>c.nr===d.nr&&c.st==='open');if(!c||c.tries.includes(d.site))return;
+    const seek=1-S.hideTeam,site=SITE[d.site];
+    const hits=S.clues.filter(k=>k.st==='open'&&SEC.c[k.nr].site===d.site);
+    hits.forEach(k=>{k.st='found';k.by=p.nick;const pts=4-k.stage;S.score[seek]+=pts;say(`${p.nick} findet Versteck ${k.nr} im Ort „${site.name}“ (+${pts}).`)});
+    if(!hits.includes(c)){
+      c.tries.push(d.site);c.stage++;
+      if(c.stage>3){c.st='escaped';if(!c.misfit)S.score[S.hideTeam]+=3;say(`Versteck ${c.nr} ist entkommen${c.misfit?'':' (+3 für Team '+TEAM[S.hideTeam]+')'}.`);}
+      else say(`${p.nick} sucht Versteck ${c.nr} im Ort „${site.name}“: nichts. Neuer Hinweis.`);
+    }
+    fb(von,hits.length?(hits.includes(c)?'Gefunden!':`Versteck ${c.nr} war nicht dort, aber du hast Versteck ${hits.map(k=>k.nr).join(' und ')} gefunden!`):'Nichts gefunden. Die Karte zeigt jetzt einen neuen Hinweis.',hits.length>0);
+    if(S.clues.every(k=>k.st!=='open'))return finish();
+    return publish();
+  }
+}
+function startRound(){S.phase='hide';S.clues=[];S.reveal=null;S.log=[];SEC={hide:{},c:{}};say(`Runde ${S.round}: Team ${TEAM[S.hideTeam]} versteckt sich.`);publish();}
+function startSeek(){
+  const owners=shuffle(Object.keys(SEC.hide));if(!owners.length)return;
+  S.clues=owners.map((o,i)=>{const h=SEC.hide[o],misfit=!STRUCT[h.struct].sites.includes(h.site);SEC.c[i+1]={...h,owner:o};return {nr:i+1,owner:o,stage:misfit?2:1,misfit,st:'open',by:'',tries:[]}});
+  S.phase='seek';say(`Team ${TEAM[1-S.hideTeam]} sucht ${owners.length===1?'ein Versteck':owners.length+' Verstecke'}.`);publish();
+}
+function finish(){
+  S.clues.filter(c=>c.st==='open').forEach(c=>{c.st='escaped';if(!c.misfit)S.score[S.hideTeam]+=3});
+  S.reveal=S.clues.map(c=>{const h=SEC.c[c.nr],st=STRUCT[h.struct];return {nr:c.nr,nick:nickOf(c.owner),struct:st.name,site:SITE[h.site].name,area:AREA[SITE[h.site].area].name,fit:!c.misfit,where:st.sites.map(s=>SITE[s].name),st:c.st,by:c.by,stage:c.stage,riddle:st.riddle}});
+  S.phase='end';say('Runde vorbei.');publish();
+}
+function nextRound(){S.hideTeam=1-S.hideTeam;S.round++;startRound();}
+
+function pub(){
+  const players={};
+  for(const [id,p] of Object.entries(S.players))players[id]={nick:p.nick,team:p.team,on:online(id),hidden:S.phase==='hide'&&!!SEC?.hide[id]};
+  const clues=S.clues.map(c=>{
+    const h=SEC.c[c.nr],st=STRUCT[h.struct];
+    const all=[c.misfit?'Tarnung fällt auf: Sie passt nicht zu ihrem Ort.':'„'+st.riddle+'“','Bereich: '+AREA[SITE[h.site].area].name,'Tarnung: '+st.name];
+    return {...c,hints:all.slice(0,c.st==='open'?c.stage:3),tries:c.tries.map(s=>SITE[s].name)};
+  });
+  return {...S,players,clues};
+}
+function publish(){S.n++;V=pub();if(net)net.send('state',V);render();}
+
+// ---------- Netz ----------
+function onMsg(typ,d,von){
+  if(host){if(typ!=='state')handle(typ,d,von);return;}
+  if(typ==='state'){
+    const alt=V;V=d;
+    if(V.phase==='hide'&&alt&&alt.phase!=='hide')myHide=null;
+    render();
+  }
+}
+function onPeers(ids){
+  peers=ids;
+  if(host&&S){
+    // fehlt ein Verstecker, der noch nicht versteckt ist, kann die Suche trotzdem starten
+    if(S.phase==='hide'){const hiders=Object.keys(S.players).filter(id=>S.players[id].team===S.hideTeam&&online(id));if(hiders.length&&hiders.every(id=>SEC.hide[id]))return startSeek();}
+    V=pub();net.send('state',V);
+  }
+  render();
+}
+function onStatus(s){status=s;if(s==='verbunden'&&!host)hello();render();}
+let myNick='';
+function hello(){net.send('hello',{nick:myNick});clearTimeout(helloT);helloT=setTimeout(hello,V&&V.players[me]?8000:2000);}
+function act(typ,d){if(host)handle(typ,d,me);else net.send(typ,d);}
+
+// ---------- Zelle zeichnen ----------
+const svg=$('cell');
+const LOOP='M375 92H883Q923 92 923 132V508Q923 548 883 548H375Q335 548 335 508V132Q335 92 375 92Z';
+const MEM='M72 44H928Q956 44 956 72V568Q956 596 928 596H72Q44 596 44 568V72Q44 44 72 44Z';
+const VAC='M480 140H780Q890 140 890 250V390Q890 500 780 500H480Q370 500 370 390V250Q370 140 480 140Z';
+function arc(cx,cy,r,a0,a1){const p=a=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];const [x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;}
+function chloro(i){
+  return `<g data-a="chloro" class="mv" data-k="${i}"><ellipse rx="38" ry="19" fill="#2e8b3e" stroke="#bfe39a" stroke-width="2"/><ellipse rx="34" ry="15.5" fill="#3aa04a" stroke="#1d5e26" stroke-width="1.5"/>
+  <path d="M-22 0H22" stroke="#174d1f" stroke-width="1.5"/>${[-20,-2,16].map(x=>`<g transform="translate(${x} -6)">${[0,3,6,9].map(y=>`<rect x="0" y="${y}" width="9" height="2.2" rx="1" fill="#123f18"/>`).join('')}</g>`).join('')}
+  ${i%2?'<ellipse cx="6" cy="-9" rx="5" ry="3" fill="#f4f0d8" opacity=".9"/>':''}<ellipse rx="40" ry="22" fill="transparent"/></g>`;
+}
+function mito(i){
+  return `<g data-a="mito" class="mv" data-k="${i}"><ellipse rx="27" ry="13" fill="#c8643b" stroke="#ffd2b8" stroke-width="2"/><ellipse rx="23.5" ry="9.5" fill="#e88a5c"/>
+  <path d="M-19 0l5 -7v14l5 -14v14l5 -14v14l5 -14v14l5 -14v14l5 -7" fill="none" stroke="#8a3517" stroke-width="1.6"/><ellipse rx="30" ry="17" fill="transparent"/></g>`;
+}
+function build(){
+  // Zellwand mit Mittellamelle und Plasmodesmen
+  let g=`<defs><radialGradient id="kg" cx=".4" cy=".4"><stop offset="0" stop-color="#8e6fbf"/><stop offset="1" stop-color="#5b3f86"/></radialGradient></defs>
+  <g data-a="wand"><rect x="4" y="4" width="992" height="632" rx="48" fill="#86a64b"/><rect x="4" y="4" width="992" height="632" rx="48" fill="none" stroke="#d8c06a" stroke-width="5"/>
+  ${[[4,200],[4,430],[956,320],[600,4]].map(([x,y])=>x===600?`<rect x="${x}" y="${y}" width="10" height="42" fill="#0f5434"/><path d="M${x+5} ${y} v42" stroke="#e2b8cf" stroke-width="2"/>`:`<rect x="${x}" y="${y}" width="42" height="10" fill="#0f5434"/><path d="M${x} ${y+5} h42" stroke="#e2b8cf" stroke-width="2"/>`).join('')}</g>`;
+  // Cytoplasma mit Aktinbahnen und Mikrotubuli
+  g+=`<g data-a="cyto"><path d="${MEM}" fill="#0f5434"/>
+  <path d="${LOOP}" fill="none" stroke="#c6f06b" stroke-opacity=".22" stroke-width="2" stroke-dasharray="10 6"/>
+  ${[[70,610-60],[90,600-40],[880,70],[900,90]].map(([x,y],i)=>`<path d="M${x} ${y} l60 ${i%2?-6:6}" stroke="#9bd6c0" stroke-opacity=".45" stroke-width="2.5"/>`).join('')}
+  ${Array.from({length:40},(_,i)=>`<circle cx="${60+((i*137)%880)}" cy="${60+((i*89)%520)}" r="2" fill="#9fd9a8" opacity=".35"/>`).join('')}</g>`;
+  // Zentralvakuole
+  g+=`<g data-a="vakuole"><path d="${VAC}" fill="#5ea9c4" fill-opacity=".38"/><path id="tono" d="${VAC}" fill="none" stroke="#a6e1f2" stroke-width="5"/>
+  ${[[520,240],[640,330],[760,260],[560,420],[720,430]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${5+i%3*2}" fill="${i%2?'#b05ab8':'#d7f2fa'}" opacity=".45"/>`).join('')}</g>`;
+  // Zellmembran: zwei Lipidschichten, die gegeneinander fließen
+  g+=`<g data-a="membran"><path d="${MEM}" fill="none" stroke="#f3e3a0" stroke-width="10" stroke-opacity=".35"/>
+  <path class="leaf" d="M76 40H924Q960 40 960 76V564Q960 600 924 600H76Q40 600 40 564V76Q40 40 76 40Z" fill="none" stroke="#fff0b8" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="0 8"/>
+  <path class="leaf r" d="M68 48H932Q952 48 952 68V572Q952 592 932 592H68Q48 592 48 572V68Q48 48 68 48Z" fill="none" stroke="#fff0b8" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="0 8"/>
+  <path id="mem" d="${MEM}" fill="none" stroke="transparent" stroke-width="26"/><g id="mprot"></g></g>`;
+  // glattes ER
+  g+=`<g data-a="ser"><path d="M70 120c30-40 60 10 90-20s50 30 80 0 40 20 70 -10M80 160c40 10 50-30 90-10s40 30 80 10M120 90c10 30 40 40 30 80" fill="none" stroke="#e2b8cf" stroke-width="8" stroke-linecap="round"/>
+  <path d="M60 80h260v110H60z" fill="transparent"/></g>`;
+  // Golgi
+  g+=`<g data-a="golgi"><g transform="translate(170 515)">${[0,1,2,3].map(i=>`<path d="M${-70+i*6} ${-22+i*14}q${70-i*6} ${24} ${140-i*12} 0" fill="none" stroke="#f0c35a" stroke-width="8" stroke-linecap="round"/>`).join('')}
+  ${[[-85,-12],[86,-14],[80,30],[-72,34],[100,8]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="7" fill="#f0c35a"/>`).join('')}<rect x="-100" y="-40" width="210" height="90" fill="transparent"/></g></g>`;
+  // Kern mit rauem ER
+  g+=`<g data-a="rer">${[104,120,136].map((r,i)=>`<path d="${arc(175,330,r,-65+i*4,65-i*4)}" fill="none" stroke="#d98fb0" stroke-width="10" stroke-linecap="round"/><path d="${arc(175,330,r,-65+i*4,65-i*4)}" fill="none" stroke="#7a3a58" stroke-width="2.5"/>`).join('')}
+  ${[104,120,136].flatMap(r=>Array.from({length:14},(_,k)=>{const a=(-60+k*9.2)*Math.PI/180;return `<circle cx="${(175+(r+6.5)*Math.cos(a)).toFixed(1)}" cy="${(330+(r+6.5)*Math.sin(a)).toFixed(1)}" r="2.4" fill="#3a1830"/>`})).join('')}
+  <path d="${arc(175,330,120,-65,65)}" fill="none" stroke="transparent" stroke-width="54"/></g>`;
+  g+=`<g data-a="kern"><circle cx="175" cy="330" r="90" fill="url(#kg)"/><circle cx="175" cy="330" r="90" fill="none" stroke="#d8c6f0" stroke-width="3" stroke-dasharray="26 6"/><circle cx="175" cy="330" r="84" fill="none" stroke="#d8c6f0" stroke-width="2" stroke-dasharray="26 6"/>
+  ${Array.from({length:26},(_,i)=>`<circle cx="${(175+60*Math.cos(i*2.4)*((i%5+3)/7)).toFixed(1)}" cy="${(330+60*Math.sin(i*2.4)*((i%5+3)/7)).toFixed(1)}" r="3" fill="#cdb6ee" opacity=".55"/>`).join('')}
+  <circle cx="160" cy="318" r="24" fill="#3a2560"/></g>`;
+  // bewegte Organellen: Chloroplasten, Mitochondrien, Peroxisom
+  g+=`<path id="loop" d="${LOOP}" fill="none" stroke="none"/><g id="movers">${[0,1,2,3,4,5,6].map(chloro).join('')}${[0,1,2].map(mito).join('')}
+  <g data-a="perox" class="mv" data-k="0"><circle r="12" fill="#e8a87c" stroke="#ffe0c8" stroke-width="2"/><rect x="-4.5" y="-4.5" width="9" height="9" fill="#a0552a" transform="rotate(20)"/><circle r="20" fill="transparent"/></g></g>`;
+  // Beschriftungen
+  const L=[['Zellwand',500,27],['Zellmembran',150,64],['Glattes ER',190,205],['Zellkern',175,334],['Raues ER',300,234],['Golgi-Apparat',170,586],['Zentralvakuole',630,326],['Cytoplasma',640,575]];
+  g+=L.map(([t,x,y])=>`<text class="lbl" x="${x}" y="${y}" text-anchor="middle">${t}</text>`).join('');
+  g+=`<text class="lbl" id="lC" text-anchor="middle">Chloroplast</text><text class="lbl" id="lM" text-anchor="middle">Mitochondrium</text><text class="lbl" id="lP" text-anchor="middle">Peroxisom</text>`;
+  svg.innerHTML=g;
+  // Membranproteine (Plasmalemma und Tonoplast)
+  const mp=$('mprot');
+  mp.innerHTML=Array.from({length:14},(_,i)=>`<rect class="mp" x="-6" y="-9" width="12" height="18" rx="5" fill="${['#7fd1ff','#ffb36b','#c6f06b'][i%3]}" stroke="#062016" stroke-width="1.2"/>`).join('');
+  svg.querySelector('[data-a="vakuole"]').insertAdjacentHTML('beforeend',Array.from({length:6},(_,i)=>`<rect class="tp" x="-5" y="-8" width="10" height="16" rx="4" fill="${i%2?'#ffb36b':'#7fd1ff'}" stroke="#062016" stroke-width="1.2"/>`).join(''));
+  initMotion();
+}
+
+// Plasmaströmung (alle Organellen der Bahn gleich schnell) und seitliche Diffusion der Membranproteine
+let motion=null;
+function initMotion(){
+  const loop=$('loop'),L=loop.getTotalLength(),mem=$('mem'),ML=mem.getTotalLength(),tono=$('tono'),TL=tono.getTotalLength();
+  const items=[...svg.querySelectorAll('#movers .mv')];
+  // gleichmäßig verteilt, das Peroxisom fährt dicht hinter dem ersten Chloroplasten
+  const n=items.length-1,ord=items.map((el,i)=>({el,off:el.dataset.a==='perox'?-52:i*L/n}));
+  const prot=[...svg.querySelectorAll('.mp')].map((el,i)=>({el,s:i*ML/14,v:0,len:ML,path:mem}));
+  const tp=[...svg.querySelectorAll('.tp')].map((el,i)=>({el,s:i*TL/6,v:0,len:TL,path:tono}));
+  const lab={chloro:$('lC'),mito:$('lM'),perox:$('lP')},first={};
+  ord.forEach(o=>{if(!first[o.el.dataset.a])first[o.el.dataset.a]=o});
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let t0=null;
+  function place(t){
+    const v=L/150; // eine Runde in 150 s
+    for(const o of ord){
+      const s=((o.off+v*t)%L+L)%L,p=loop.getPointAtLength(s),q=loop.getPointAtLength((s+2)%L);
+      const a=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
+      o.el.setAttribute('transform',`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${a.toFixed(1)})`);
+      o.x=p.x;o.y=p.y;
+    }
+    for(const k in lab){const o=first[k];if(o){lab[k].setAttribute('x',o.x.toFixed(1));lab[k].setAttribute('y',(o.y-(k==='perox'?18:26)).toFixed(1));}}
+    for(const m of prot.concat(tp)){
+      if(!still){m.v=(m.v+(Math.random()-.5)*.5)*.96;m.s=((m.s+m.v)%m.len+m.len)%m.len;}
+      const p=m.path.getPointAtLength(m.s),q=m.path.getPointAtLength((m.s+1)%m.len);
+      m.el.setAttribute('transform',`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${(Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI+90).toFixed(1)})`);
+    }
+  }
+  function frame(ts){if(t0===null)t0=ts;place((ts-t0)/1000);motion=requestAnimationFrame(frame);}
+  if(still)place(0);else motion=requestAnimationFrame(frame);
+}
+
+// ---------- Ansicht ----------
+let selNr=0,myHide=null,lastFb=0,lastPhase='',sheetFor=null;
+function role(){
+  if(local)return V.phase==='hide'?'hider':V.phase==='seek'?'seeker':'host';
+  if(host)return 'host';
+  const p=V.players[me];if(!p)return 'wait';
+  return p.team===V.hideTeam?'hider':'seeker';
+}
+function localMe(){
+  if(V.phase==='hide')return Object.keys(V.players).find(id=>V.players[id].team===V.hideTeam&&!SEC.hide[id]);
+  return Object.keys(V.players).find(id=>V.players[id].team!==V.hideTeam);
+}
+function mode(){
+  const r=role();
+  if(V.phase==='hide'&&r==='hider')return local&&!localMe()?null:'hide';
+  if(V.phase==='seek'&&r==='seeker')return 'seek';
+  return null;
+}
+const scoreHtml=()=>`<div class="score">${[0,1].map(t=>`<div class="pill${V.phase!=='lobby'&&((V.phase==='hide'&&t===V.hideTeam)||(V.phase==='seek'&&t!==V.hideTeam))?' cur':''}"><span>Team ${TEAM[t]}${!local&&!host&&V.players[me]?.team===t?' · du':''}</span><b>${V.score[t]}</b>${V.phase==='lobby'?'':`<em>${t===V.hideTeam?'versteckt sich':'sucht'}</em>`}</div>`).join('')}</div>`;
+const chipsHtml=()=>`<div class="chips">${D.areas.map(a=>`<button data-area="${a.id}">${a.name}</button>`).join('')}</div>`;
+function teamsHtml(edit){
+  return [0,1].map(t=>{const ids=Object.keys(V.players).filter(id=>V.players[id].team===t);
+    return `<div class="team"><h4>Team ${TEAM[t]} (${ids.length})</h4><div class="chips">${ids.map(id=>{const p=V.players[id];const c=`${p.on?'':'off '}${p.hidden?'ok':''}`;return edit?`<button class="${c}" data-swap="${id}">${p.hidden?'✓ ':''}${esc(p.nick)}</button>`:`<span class="${c}">${p.hidden?'✓ ':''}${esc(p.nick)}${id===me?' (du)':''}</span>`}).join('')||'<span class="muted" style="background:none">noch niemand</span>'}</div></div>`}).join('');
+}
+function cluesHtml(pick){
+  const mine=!local&&!host?V.clues.find(c=>c.owner===me):null;
+  return `<div class="clues">${V.clues.map(c=>{
+    const open=c.st==='open',tag=open?`<span class="dots" aria-label="Hinweis ${c.stage} von 3">${'●'.repeat(c.stage)}${'○'.repeat(3-c.stage)}</span>`:c.st==='found'?`<span class="tag2 found">gefunden${c.by?' von '+esc(c.by):''}</span>`:'<span class="tag2 esc">entkommen</span>';
+    const inner=`<div class="h"><b>Versteck ${c.nr}${mine===c?' · deins':''}</b>${tag}</div><ol>${c.hints.map(h=>`<li>${esc(h)}</li>`).join('')}</ol>${c.tries.length?`<div class="t">Schon gesucht: ${c.tries.map(esc).join(', ')}</div>`:''}`;
+    const cls=`clue${pick&&open&&c.nr===selNr?' sel':''}${mine===c?' mine':''}`;
+    return pick&&open?`<button class="${cls}" data-nr="${c.nr}">${inner}</button>`:`<div class="${cls}">${inner}</div>`;
+  }).join('')}</div>`;
+}
+const logHtml=()=>V.log.length?`<div class="log">${V.log.map(l=>`<div>${esc(l)}</div>`).join('')}</div>`:'';
+function revealHtml(){
+  return `<div class="reveal">${(V.reveal||[]).map(r=>`<div class="${r.fit?'good':'bad'}"><b>Versteck ${r.nr}${local?'':' · '+esc(r.nick)}:</b> ${esc(r.struct)} im Ort „${esc(r.site)}“ (${esc(r.area)}). ${r.st==='found'?`Gefunden${r.by?' von '+esc(r.by):''}.`:'Entkommen.'}<br>${r.fit?`<span class="muted">${esc(r.riddle)}</span>`:`<span class="muted">Passt nicht. ${esc(r.struct)} kommt vor in: ${r.where.map(esc).join(', ')}.</span>`}</div>`).join('')}</div>`;
+}
+function statusHtml(){
+  if(local)return '<div class="status">Ein Gerät, ohne Netz</div>';
+  const n=Object.values(V.players).filter(p=>p.on).length;
+  return `<div class="status">Raum ${raum} · ${status==='fehler'?'Verbindung gestört, Seite neu laden':host?`${n} Geräte verbunden`:status==='verbunden'?'verbunden':'verbinde …'}</div>`;
+}
+
+function render(){
+  if(!V){$('panel').innerHTML=`<p>${status==='fehler'?'Keine Verbindung zum Server.':'Verbinde mit Raum '+raum+' …'}</p>`;return;}
+  if(local)me=localMe()||me;
+  const r=role(),m=mode(),ph=V.phase;
+  svg.classList.toggle('act',!!m);
+  if(V.clues.length&&!V.clues.some(c=>c.nr===selNr&&c.st==='open'))selNr=(V.clues.find(c=>c.st==='open')||{}).nr||0;
+  let h=scoreHtml();
+  if(r==='wait')h+=`<h3>Melde an …</h3><p class="muted">Warte auf das Gerät der Lehrkraft.</p>`;
+  else if(ph==='lobby'){
+    if(host)h+=`<h3>Alle mit dem QR-Code beitreten lassen</h3><div class="qr">${Netz.qr(joinUrl())}</div><div class="code">${raum}</div>${teamsHtml(true)}<p class="muted">Antippen schiebt eine Person ins andere Team.</p><button class="go" id="bStart" ${teamSize2(0)&&teamSize2(1)?'':'disabled'}>Runde starten</button>`;
+    else h+=`<h3>Du bist in Team ${TEAM[V.players[me].team]}</h3><p class="muted">Warte, bis die Lehrkraft startet.</p>${teamsHtml(false)}`;
+  }
+  else if(ph==='hide'){
+    const hid=Object.keys(V.players).filter(id=>V.players[id].team===V.hideTeam),done=hid.filter(id=>V.players[id].hidden||(local&&SEC.hide[id]));
+    if(local)h+=`<h3>Team ${TEAM[1-V.hideTeam]} schaut weg!</h3><p>Team ${TEAM[V.hideTeam]} versteckt Versteck ${done.length+1} von ${hid.length}. Tippe auf einen Bereich der Zelle.</p>${chipsHtml()}`;
+    else if(r==='host')h+=`<h3>Team ${TEAM[V.hideTeam]} versteckt sich</h3><p>${done.length} von ${hid.length} versteckt.</p>${teamsHtml(true)}<button class="go" id="bSeek" ${done.length?'':'disabled'}>Suche jetzt starten</button>`;
+    else if(r==='hider')h+=myHide?`<h3>Du bist versteckt</h3><p>als <b>${esc(STRUCT[myHide.struct].name)}</b> im Ort „${esc(SITE[myHide.site].name)}“.</p><p class="muted">Bis die Suche beginnt, kannst du noch wechseln.</p>${chipsHtml()}`:`<h3>Versteck dich!</h3><p>Tippe auf einen Bereich der Zelle, wähle den genauen Ort und eine Tarnung, die dort wirklich vorkommt.</p>${chipsHtml()}`;
+    else h+=`<h3>Augen zu!</h3><p>Team ${TEAM[V.hideTeam]} versteckt sich gerade. Schau nicht auf die anderen iPads.</p><p class="muted">${done.length} von ${hid.length} versteckt.</p>`;
+  }
+  else if(ph==='seek'){
+    if(r==='seeker')h+=`<h3>Sucht die Verstecke</h3><p class="muted">Karte wählen, dann den Ort in der Zelle antippen.</p>${cluesHtml(true)}${chipsHtml()}${logHtml()}`;
+    else if(r==='hider')h+=`<h3>Team ${TEAM[1-V.hideTeam]} sucht</h3>${myHide?`<p class="muted">Du bist ${esc(STRUCT[myHide.struct].name)} im Ort „${esc(SITE[myHide.site].name)}“.</p>`:''}${cluesHtml(false)}${logHtml()}`;
+    else h+=`<h3>Team ${TEAM[1-V.hideTeam]} sucht</h3>${cluesHtml(false)}${logHtml()}<button id="bEnd">Runde beenden</button>`;
+  }
+  else if(ph==='end'){
+    const w=V.score[0]===V.score[1]?'Gleichstand.':`Team ${TEAM[V.score[0]>V.score[1]?0:1]} führt.`;
+    h+=`<h3>Auflösung Runde ${V.round}</h3><p>${w}</p>${revealHtml()}${host?`<button class="go" id="bNext">Nächste Runde: Teams tauschen</button>`:'<p class="muted">Warte auf die nächste Runde.</p>'}`;
+  }
+  h+=statusHtml();
+  $('panel').innerHTML=h;
+  // Rückmeldung an dieses Gerät
+  const f=V.fb[me];if(f&&f.n>lastFb){lastFb=f.n;toast(f.txt,f.ok);}
+  if(local&&ph==='seek'&&lastPhase==='hide'){$('eyesP').textContent=`Alle versteckt. Team ${TEAM[1-V.hideTeam]} darf wieder hinschauen und sucht.`;$('eyes').hidden=false;}
+  if(ph!==lastPhase&&!$('sheet').hidden)closeSheet();
+  lastPhase=ph;
+  $('qrBtn').hidden=!(host&&!local&&ph!=='lobby');
+}
+function teamSize2(t){return Object.values(V.players).filter(p=>p.team===t).length}
+let toastT=0;
+function toast(t,ok=true){const e=$('toast');e.textContent=t;e.className='toast'+(ok?'':' bad');e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,3500);}
+
+// ---------- Auswahl: Bereich, Ort, Tarnung ----------
+function hl(a){svg.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));if(a)svg.querySelectorAll(`[data-a="${a}"]`).forEach(e=>e.classList.add('hl'));}
+function closeSheet(){$('sheet').hidden=true;sheetFor=null;hl(null);}
+function sheet(title,text,btns){
+  $('shT').textContent=title;$('shP').textContent=text;
+  $('shB').innerHTML=btns.map((b,i)=>`<button data-i="${i}" ${b.off?'disabled':''}>${esc(b.t)}${b.s?`<small>${esc(b.s)}</small>`:''}</button>`).join('');
+  sheetFor=btns;$('sheet').hidden=false;
+}
+function openArea(aid){
+  const m=mode();if(!m)return;
+  const a=AREA[aid];hl(aid);
+  if(m==='seek'){
+    const c=V.clues.find(c=>c.nr===selNr&&c.st==='open');
+    if(!c){closeSheet();return toast('Wähle zuerst eine Hinweiskarte.',false);}
+    return sheet(`${a.name}: Versteck ${c.nr} suchen`,a.info,a.sites.map(s=>({t:s.name,s:c.tries.includes(s.name)?'schon gesucht':s.info,off:c.tries.includes(s.name),go:()=>{act('search',{nr:c.nr,site:s.id});closeSheet();}})));
+  }
+  if(a.sites.length===1)return disguise(a.sites[0].id);
+  sheet(`${a.name}: wo genau?`,a.info,a.sites.map(s=>({t:s.name,s:s.info,go:()=>disguise(s.id)})));
+}
+function disguise(sid){
+  const s=SITE[sid],all=D.structs;
+  const fit=shuffle(all.filter(x=>x.sites.includes(sid))).slice(0,3);
+  const near=shuffle(all.filter(x=>!x.sites.includes(sid)&&x.sites.some(z=>SITE[z].area===s.area))).slice(0,2);
+  const rest=shuffle(all.filter(x=>!x.sites.includes(sid)&&!near.includes(x))).slice(0,6-fit.length-near.length);
+  sheet(`Tarnung im Ort „${s.name}“`,'Wähle eine Struktur, die es hier wirklich gibt. Eine unpassende Tarnung fällt auf.',shuffle([...fit,...near,...rest]).map(x=>({t:x.name,go:()=>{
+    if(local)toast(`Versteck ${Object.values(SEC.hide).length+1} sitzt.`);else myHide={site:sid,struct:x.id};
+    act('hide',{site:sid,struct:x.id});closeSheet();
+  }})));
+}
+
+// ---------- Start ----------
+function joinUrl(){return location.href.split(/[?#]/)[0]+'?raum='+raum;}
+function showPlay(){$('start').hidden=true;$('play').hidden=false;$('lblBtn').hidden=false;build();}
+function create(){
+  host=true;raum=Netz.code();S=fresh();SEC={hide:{},c:{}};
+  history.replaceState(null,'','?raum='+raum);
+  showPlay();net=Netz.join('zelle',raum,{onMsg,onPeers,onStatus});publish();
+  $('qrBig').innerHTML=Netz.qr(joinUrl());$('qrCode').textContent=raum;
+}
+function join(code,nick){
+  raum=Netz.sauber(code);myNick=nick.replace(/[<>&"]/g,'').trim().slice(0,16);
+  if(raum.length<4)return toast('Bitte den vierstelligen Code eingeben.',false);
+  if(!myNick)return toast('Bitte einen Spitznamen eingeben.',false);
+  history.replaceState(null,'','?raum='+raum);
+  showPlay();net=Netz.join('zelle',raum,{onMsg,onPeers,onStatus});render();
+}
+function startLocal(){
+  host=true;local=true;S=fresh();SEC={hide:{},c:{}};
+  ['W1','W2','W3'].forEach((id,i)=>S.players[id]={nick:'Team Weiß',team:0});
+  ['G1','G2','G3'].forEach((id,i)=>S.players[id]={nick:'Team Grün',team:1});
+  showPlay();startRound();
+}
+const ADJ=['Flinkes','Stilles','Grünes','Schlaues','Wendiges','Mutiges','Listiges','Fixes','Kleines','Waches'];
+const NOUN=['Ribosom','Vesikel','Enzym','Molekül','Protein','Organell','Chlorophyll','Plastid'];
+const dice=()=>$('jNick').value=ADJ[Math.random()*ADJ.length|0]+' '+NOUN[Math.random()*NOUN.length|0];
+
+// ---------- Ereignisse ----------
+svg.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t)openArea(t.dataset.a);});
+$('panel').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.area)return openArea(b.dataset.area);
+  if(b.dataset.nr){selNr=+b.dataset.nr;return render();}
+  if(b.dataset.swap&&host&&!local){const p=S.players[b.dataset.swap];if(p&&!(S.phase==='hide'&&SEC.hide[b.dataset.swap])){p.team=1-p.team;publish();}return;}
+  if(b.id==='bStart')return startRound();
+  if(b.id==='bSeek')return startSeek();
+  if(b.id==='bEnd')return finish();
+  if(b.id==='bNext')return nextRound();
+});
+$('shB').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&sheetFor)sheetFor[+b.dataset.i].go();});
+$('shX').onclick=closeSheet;
+$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))closeSheet();});
+$('lblBtn').onclick=()=>{$('lblBtn').classList.toggle('on');svg.classList.toggle('nolbl');};
+$('qrBtn').onclick=()=>$('qrOver').hidden=false;
+$('qrClose').onclick=()=>$('qrOver').hidden=true;
+$('eyesBtn').onclick=()=>$('eyes').hidden=true;
+$('create').onclick=create;
+$('local').onclick=startLocal;
+$('dice').onclick=dice;
+$('joinForm').onsubmit=e=>{e.preventDefault();join($('jCode').value,$('jNick').value);};
+$('test').hidden=Netz.online;
+Spiel.rules();
+const q=new URLSearchParams(location.search).get('raum');
+dice();
+if(q){$('jCode').value=Netz.sauber(q);$('create').hidden=true;$('local').hidden=true;$('jNick').focus();}
+}
+</script>
+</body>
+</html>
