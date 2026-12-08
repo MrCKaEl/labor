@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dame online</title>
+<link rel="stylesheet" href="fonts/rubik.css">
+<style>
+/* VOICE wie Mühle: ruhig, klar, für zwei am iPad
+   IDEA ein Holzkasten-Damebrett in Vereinsfarben
+   PICTURE das Brett selbst, groß in der Mitte
+   COLOUR Tannengrund, Werder-Grün auf dunklen Feldern, Weiß und Limette als Steine
+   TYPE Rubik 800 + Rubik
+   LAYOUT Spieler links und rechts (rechts gedreht), schmal: untereinander */
+:root{--green:#1d9053;--deep:#0b3b26;--deeper:#072a1b;--lime:#c6f06b;--ink:#eaf4ee;--muted:#a9c7b5}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--deeper);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));background:var(--green)}
+.top a{color:#fff;text-decoration:none;font-weight:500;font-size:16px;padding:8px 0}
+.top h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em}
+.btns{display:flex;gap:8px}
+button{font:500 16px Rubik,system-ui,sans-serif;color:#fff;background:var(--deep);border:0;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:disabled{opacity:.4}
+button:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.game{flex:1;display:grid;grid-template-columns:minmax(0,1fr) min(calc(100svh - 190px),58vw) minmax(0,1fr);align-items:center;gap:16px;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.player{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 12px;border-radius:18px;border:2px solid transparent;transition:border-color .2s,background .2s}
+.player.on{border-color:var(--lime);background:rgba(198,240,107,.08)}
+.player h2{margin:0;font-size:22px}
+.player .cnt{color:var(--muted);font-size:15px;text-align:center}
+.tray{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:150px;min-height:26px}
+.tray i{width:20px;height:20px;border-radius:50%;display:block}
+.p0 .tray i{background:var(--lime);box-shadow:inset -2px -3px 0 #8fbf3a}
+.p1 .tray i{background:#fff;box-shadow:inset -2px -3px 0 #c9ddd1}
+.lbl{font-size:13px;color:var(--muted)}
+#p1{}
+body.duell-gruen .board svg{transform:rotate(180deg)}
+.board{width:100%;aspect-ratio:1;margin:0 auto}
+.board svg{width:100%;height:100%;display:block;touch-action:manipulation}
+.msg{text-align:center;font-size:19px;font-weight:500;min-height:2.6em;display:flex;align-items:center;justify-content:center;padding:0 8px}
+.hit{cursor:pointer}
+.ring{fill:none;stroke:var(--lime);stroke-width:.9}
+.pulse{animation:p 1s ease-in-out infinite alternate}
+@keyframes p{from{opacity:.35}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+.over{position:fixed;inset:0;background:rgba(4,20,12,.82);display:flex;align-items:center;justify-content:center;padding:24px}
+.over>div{background:var(--green);border-radius:20px;padding:26px 28px;text-align:center;max-width:420px}
+.over h2{margin:0 0 6px;font-size:32px;font-weight:800}
+.over p{margin:0 0 18px}
+.over ul{text-align:left;margin:0 0 18px;padding-left:1.2em}
+.over li{margin-bottom:6px}
+@media(max-width:820px){
+ body{overflow:auto}
+ .game{grid-template-columns:minmax(0,1fr);gap:8px;align-content:start}
+ #p1{transform:none;order:0}.board{width:min(100%,calc(100svh - 300px));min-width:280px}.mid{order:1}.p0{order:2}
+ .player{flex-direction:row;justify-content:space-between;padding:8px 12px}
+ .player h2{font-size:18px}.tray{max-width:none;justify-content:flex-end}.tray i{width:14px;height:14px}.lbl{display:none}
+}
+@media(max-width:420px){.top h1{font-size:20px}button{padding:10px 10px}}
+@media(max-width:600px){.top h1{font-size:19px}.top a{font-size:15px;white-space:nowrap}.top button{padding:10px 9px}}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ Labor</a><h1>Dame online</h1><div class="btns"><button id="rules">Regeln</button><button id="undo">Zurück</button><button id="reset">Neu</button></div></div>
+<div class="game">
+  <div class="player p0" id="p0"><h2>Weiß</h2><span class="lbl">geschlagen</span><div class="tray" id="t0"></div><div class="cnt" id="c0"></div></div>
+  <div class="mid">
+    <div class="board"><svg id="svg" viewBox="-3 -3 86 86" role="img" aria-label="Damebrett"></svg></div>
+    <div class="msg" id="msg" aria-live="polite"></div>
+  </div>
+  <div class="player p1" id="p1"><h2>Grün</h2><span class="lbl">geschlagen</span><div class="tray" id="t1"></div><div class="cnt" id="c1"></div></div>
+</div>
+<div class="over" id="over" hidden><div><h2 id="ovT"></h2><p id="ovP"></p><button id="again">Noch eine Runde</button></div></div>
+<div class="over" id="help" hidden><div><h2>So geht Dame</h2><ul>
+  <li>Steine ziehen schräg ein Feld nach vorn, nur auf dunklen Feldern.</li>
+  <li>Steht ein gegnerischer Stein schräg neben dir und dahinter ist frei, springst du drüber und schlägst ihn. Das geht auch rückwärts.</li>
+  <li>Schlagen ist Pflicht. Kannst du danach weiter schlagen, musst du weiterspringen.</li>
+  <li>Wer die gegenüberliegende Grundlinie erreicht, wird Dame (mit Krone). Eine Dame zieht und schlägt beliebig weit schräg.</li>
+  <li>Wer keinen Stein mehr hat oder nicht mehr ziehen kann, verliert.</li>
+</ul><button id="close">Los geht's</button></div></div>
+
+<script src="supabase-config.js"></script>
+<script src="supabase.js"></script>
+<script src="qrcode.js"></script>
+<script src="netz.js"></script>
+<script src="duell.js"></script>
+<script>if(!window.structuredClone)window.structuredClone=o=>JSON.parse(JSON.stringify(o));</script>
+<script>
+{
+  const NAME=['Weiß','Grün'];
+  const X=i=>i%8,Y=i=>i>>3,at=(x,y)=>x<0||y<0||x>7||y>7?-1:y*8+x;
+  const DIRS=[[1,1],[1,-1],[-1,1],[-1,-1]];
+  const own=(v,p)=>v>=0&&v%10===p,king=v=>v>=10;
+  const svg=document.getElementById('svg');
+  let S,hist=[];
+
+  function fresh(){
+    const b=Array(64).fill(-1);
+    for(let i=0;i<64;i++)if((X(i)+Y(i))%2){if(Y(i)<3)b[i]=1;else if(Y(i)>4)b[i]=0;}
+    return {b,turn:0,sel:-1,chain:-1,taken:[],win:-1,start:0,cap:[0,0],last:[]};
+  }
+  // Schlagzüge eines Steins: [{to,over}]
+  function caps(s,i){
+    const v=s.b[i],p=v%10,out=[];
+    const foe=j=>j>=0&&s.b[j]>=0&&s.b[j]%10!==p&&!s.taken.includes(j);
+    for(const [dx,dy] of DIRS){
+      if(!king(v)){
+        const j=at(X(i)+dx,Y(i)+dy),k=at(X(i)+2*dx,Y(i)+2*dy);
+        if(foe(j)&&k>=0&&s.b[k]===-1)out.push({to:k,over:j});
+      }else{
+        let x=X(i)+dx,y=Y(i)+dy,j;
+        while((j=at(x,y))>=0&&s.b[j]===-1){x+=dx;y+=dy}
+        if(foe(j)){x+=dx;y+=dy;let k;while((k=at(x,y))>=0&&s.b[k]===-1){out.push({to:k,over:j});x+=dx;y+=dy}}
+      }
+    }
+    return out;
+  }
+  function steps(s,i){
+    const v=s.b[i],p=v%10,out=[];
+    for(const [dx,dy] of DIRS){
+      if(!king(v)){
+        if(dy!==(p===0?-1:1))continue;
+        const k=at(X(i)+dx,Y(i)+dy);if(k>=0&&s.b[k]===-1)out.push({to:k});
+      }else{
+        let x=X(i)+dx,y=Y(i)+dy,k;
+        while((k=at(x,y))>=0&&s.b[k]===-1){out.push({to:k});x+=dx;y+=dy}
+      }
+    }
+    return out;
+  }
+  // Alle erlaubten Züge des Spielers am Zug, mit Schlagpflicht
+  function legal(s){
+    const p=s.turn,m={};
+    if(s.chain>=0){const c=caps(s,s.chain);if(c.length)m[s.chain]=c;return m;}
+    let any=false;
+    for(let i=0;i<64;i++)if(own(s.b[i],p)){const c=caps(s,i);if(c.length){m[i]=c;any=true}}
+    if(any)return m;
+    for(let i=0;i<64;i++)if(own(s.b[i],p)){const c=steps(s,i);if(c.length)m[i]=c}
+    return m;
+  }
+  function move(s,from,mv){
+    const v=s.b[from],p=v%10;
+    s.b[from]=-1;s.b[mv.to]=v;
+    if(s.chain<0)s.last=[from];
+    s.last.push(mv.to);
+    if(mv.over!=null){
+      s.taken.push(mv.over);
+      if(caps(s,mv.to).length){s.chain=mv.to;s.sel=mv.to;return;}
+    }
+    s.taken.forEach(t=>s.b[t]=-1);
+    s.cap[p]+=s.taken.length;s.taken=[];s.chain=-1;s.sel=-1;
+    if(!king(v)&&Y(mv.to)===(p===0?0:7))s.b[mv.to]=v+10;
+    s.turn=1-p;
+    if(!Object.keys(legal(s)).length)s.win=p;
+  }
+  function tap(i){
+    if(S.win>=0||!Duell.myTurn(S.turn))return;
+    const L=legal(S);
+    if(S.chain<0&&L[i]){S.sel=S.sel===i?-1:i;return draw();}
+    if(S.sel>=0&&L[S.sel]){
+      const mv=L[S.sel].find(m=>m.to===i);
+      if(mv){const s=structuredClone(S);move(s,s.sel,mv);commit(s);}
+    }
+  }
+  function commit(s){S=s;Duell.push();draw();}
+
+  function piece(x,y,v,fade){
+    const p=v%10,f=p===0?'#ffffff':'#c6f06b',e=p===0?'#9fbfad':'#5d8a1e';
+    let g=`<g opacity="${fade?.35:1}"><circle cx="${x+.4}" cy="${y+.7}" r="3.9" fill="#000" fill-opacity=".35"/><circle cx="${x}" cy="${y}" r="3.9" fill="${f}" stroke="${e}" stroke-width=".5"/><circle cx="${x}" cy="${y}" r="2.7" fill="none" stroke="${e}" stroke-width=".35"/>`;
+    if(king(v))g+=`<path d="M${x-2} ${y+1.2}h4l.6-3-1.6 1.2-1-1.8-1 1.8-1.6-1.2z" fill="#0b3b26"/>`;
+    else g+=`<circle cx="${x-1.2}" cy="${y-1.3}" r="1.1" fill="#fff" fill-opacity=".55"/>`;
+    return g+'</g>';
+  }
+  function draw(){
+    const s=S,p=s.turn,L=s.win<0?legal(s):{};
+    const forced=s.chain<0&&Object.values(L).some(a=>a[0]&&a[0].over!=null);
+    const tg=s.sel>=0&&L[s.sel]?L[s.sel].map(m=>m.to):[];
+    let g=`<rect x="-3" y="-3" width="86" height="86" rx="3" fill="#0b3b26"/><rect x="-.6" y="-.6" width="81.2" height="81.2" fill="none" stroke="#c6f06b" stroke-opacity=".35" stroke-width=".4"/>`;
+    for(let i=0;i<64;i++){
+      const x=X(i)*10,y=Y(i)*10,dark=(X(i)+Y(i))%2;
+      g+=`<rect x="${x}" y="${y}" width="10" height="10" fill="${dark?'#1d9053':'#e6f2ea'}"/>`;
+      if(dark&&s.last.includes(i))g+=`<rect x="${x}" y="${y}" width="10" height="10" fill="#c6f06b" fill-opacity=".18"/>`;
+    }
+    for(let i=0;i<64;i++){
+      const x=X(i)*10+5,y=Y(i)*10+5,v=s.b[i];
+      if(v>=0)g+=piece(x,y,v,s.taken.includes(i));
+      if(i===s.sel)g+=`<circle class="ring" cx="${x}" cy="${y}" r="4.7"/>`;
+      else if(forced&&L[i]&&s.sel<0)g+=`<circle class="ring pulse" cx="${x}" cy="${y}" r="4.7" stroke-dasharray="1.4 1"/>`;
+      if(tg.includes(i))g+=`<circle class="pulse" cx="${x}" cy="${y}" r="1.8" fill="#c6f06b" stroke="#0b3b26" stroke-width=".4"/>`;
+      if((X(i)+Y(i))%2)g+=`<rect class="hit" data-i="${i}" x="${x-5}" y="${y-5}" width="10" height="10" fill="transparent"/>`;
+    }
+    svg.innerHTML=g;
+    for(let k=0;k<2;k++){
+      document.getElementById('p'+k).classList.toggle('on',s.win<0&&p===k);
+      document.getElementById('t'+k).innerHTML='<i></i>'.repeat(s.cap[k]);
+      const men=s.b.filter(v=>v===k).length,kings=s.b.filter(v=>v===k+10).length;
+      document.getElementById('c'+k).textContent=`${men+kings} Steine${kings?` · ${kings} ${kings>1?'Damen':'Dame'}`:''}`;
+    }
+    document.getElementById('msg').textContent=s.win>=0?`${NAME[s.win]} gewinnt!`
+      :s.chain>=0?`${NAME[p]} muss weiter schlagen.`
+      :forced&&s.sel<0?`Schlagpflicht: ${NAME[p]} muss schlagen.`
+      :s.sel<0?`${NAME[p]} ist am Zug. Stein antippen.`
+      :`${NAME[p]} tippt ein Zielfeld an.`;
+    document.getElementById('undo').disabled=!hist.length;
+    const ov=document.getElementById('over');ov.hidden=s.win<0;
+    if(s.win>=0){
+      const l=1-s.win,left=s.b.some(v=>own(v,l));
+      document.getElementById('ovT').textContent=`${NAME[s.win]} gewinnt!`;
+      document.getElementById('ovP').textContent=left?`${NAME[l]} kann nicht mehr ziehen.`:`${NAME[l]} hat keine Steine mehr.`;
+    }
+  }
+  svg.addEventListener('click',e=>{const t=e.target.closest('[data-i]');if(t)tap(+t.dataset.i);});
+  document.getElementById('undo').onclick=()=>{if(hist.length){S=hist.pop();if(S.chain<0)S.sel=-1;save();draw();}};
+  const newGame=()=>{const st=1-S.start,s=fresh();s.start=st;s.turn=st;Duell.nextRound(s);};
+  const rb=document.getElementById('reset');
+  rb.onclick=()=>{if(S.win>=0||!hist.length||rb.dataset.sure){delete rb.dataset.sure;rb.textContent='Neu';newGame();}else{rb.dataset.sure=1;rb.textContent='Sicher?';setTimeout(()=>{delete rb.dataset.sure;rb.textContent='Neu'},2500);}};
+  document.getElementById('again').onclick=newGame;
+  const help=document.getElementById('help');
+  document.getElementById('rules').onclick=()=>help.hidden=false;
+  document.getElementById('close').onclick=()=>help.hidden=true;
+  function save(){}
+  Duell.init({spiel:'dame',fresh,get:()=>S,set:s=>{S=s},draw});
+}
+</script>
+</body>
+</html>
