@@ -1,0 +1,31 @@
+/* Gemeinsamer Rahmen der neueren Spiele: Kopfleiste, Knöpfe, Dialoge (Stil wie Mühle und Dame) */
+:root{--green:#1d9053;--deep:#0b3b26;--deeper:#072a1b;--lime:#c6f06b;--ink:#eaf4ee;--muted:#a9c7b5;--red:#ff7a59}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--deeper);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));background:var(--green)}
+.top a{color:#fff;text-decoration:none;font-weight:500;font-size:16px;padding:8px 0;white-space:nowrap}
+.top h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;text-align:center}
+.btns{display:flex;gap:8px}
+button{font:500 16px Rubik,system-ui,sans-serif;color:#fff;background:var(--deep);border:0;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4}
+button:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+button.on{background:#fff;color:var(--deep)}
+.game{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.msg{text-align:center;font-size:19px;font-weight:500;min-height:1.6em}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.pill{background:var(--deep);border-radius:14px;padding:8px 14px;text-align:center;border:2px solid transparent}
+.pill span{display:block;font-size:13px;color:var(--muted)}
+.pill b{font-size:26px;font-weight:800;line-height:1.1}
+.pill.cur{border-color:var(--lime);background:rgba(198,240,107,.1)}
+.pulse{animation:p .9s ease-in-out infinite alternate}
+@keyframes p{from{opacity:.35}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+.over{position:fixed;inset:0;background:rgba(4,20,12,.82);display:flex;align-items:center;justify-content:center;padding:24px;z-index:20}
+.over>div{background:var(--green);border-radius:20px;padding:26px 28px;text-align:center;max-width:460px;max-height:90vh;overflow:auto}
+.over h2{margin:0 0 8px;font-size:30px;font-weight:800;line-height:1.1}
+.over p{margin:0 0 16px}
+.over ul{text-align:left;margin:0 0 18px;padding-left:1.2em}
+.over li{margin-bottom:6px}
+@media(max-width:600px){.top h1{font-size:19px}.top a{font-size:15px}button{padding:10px 10px}}

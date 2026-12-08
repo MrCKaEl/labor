@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Entry-Ticket</title>
+<meta name="claude:search" content="Kurze Eingangsumfrage für den Unterrichtsbeginn. Lehrkräfte legen Tickets mit bis zu sechs Auswahlfragen an und lassen die Klasse per Handzeichen oder über ein weitergereichtes iPad antworten. Die Auswertung zeigt Balken pro Antwort und den Anteil richtiger Antworten. Ähnlich einem Exit-Ticket oder einer Klassenabstimmung.">
+<link rel="stylesheet" href="fonts/rubik.css">
+<link rel="stylesheet" href="spiel.css">
+<style>
+/* Entry-Ticket: kurze Eingangsumfrage. Ohne Server: Handzeichen zählen oder ein iPad anonym weitergeben. */
+.scr{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:920px;margin:0 auto}
+h2{font-size:26px;margin:6px 0 4px;line-height:1.15}
+.lead{color:var(--muted);margin:0 0 16px}
+.list{display:grid;gap:10px}
+.card{background:var(--deep);border-radius:16px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.card .t{flex:1 1 220px}
+.card .t b{display:block;font-size:19px}
+.card .t span{color:var(--muted);font-size:14px}
+.card .acts{display:flex;flex-wrap:wrap;gap:8px}
+.go{background:var(--green);font-weight:700}
+.ghost{background:transparent;border:2px solid #2c6a4a}
+.sec{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:26px 0 8px}
+/* Editor */
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input[type=text]{width:100%;font:16px Rubik,system-ui,sans-serif;color:var(--ink);background:var(--deeper);border:2px solid #2c6a4a;border-radius:10px;padding:10px 12px;min-height:44px;-webkit-user-select:text;user-select:text}
+input[type=text]:focus{outline:none;border-color:var(--lime)}
+.q{background:var(--deep);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.qh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.qh b{font-size:17px}
+.opt{display:flex;gap:8px;align-items:center;margin-top:8px}
+.opt .let{width:44px;height:44px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;background:var(--deeper);border:2px solid #2c6a4a;cursor:pointer}
+.opt .let.ok{background:var(--lime);color:var(--deep);border-color:var(--lime)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.presets button{font-size:14px;padding:8px 10px;background:var(--deeper)}
+.hint{font-size:14px;color:var(--muted);margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+/* Lauf */
+.stage{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:18px;min-height:100%}
+.qn{color:var(--muted);font-size:16px}
+.qt{font-size:clamp(26px,4.2vw,48px);font-weight:800;line-height:1.12;margin:0}
+.ans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.a{display:flex;align-items:center;gap:14px;background:var(--deep);border-radius:16px;padding:14px 16px;border:3px solid transparent;font-size:clamp(18px,2.4vw,26px);text-align:left;min-height:72px}
+button.a{width:100%;font-weight:500}
+.a .let{width:clamp(44px,5vw,60px);height:clamp(44px,5vw,60px);flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--deep);background:var(--c)}
+.a .txt{flex:1;overflow-wrap:anywhere}
+.ans.hand{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+.a.sel{border-color:var(--lime);background:rgba(198,240,107,.14)}
+.cnt{display:flex;align-items:center;gap:6px}
+.cnt b{min-width:2.2ch;text-align:center;font-size:clamp(24px,3vw,36px)}
+.cnt button{width:52px;height:52px;padding:0;font-size:26px;font-weight:700;background:var(--deeper)}
+.nav{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:auto}
+.nav .big{font-size:20px;padding:12px 24px}
+/* Auswertung */
+.res{background:var(--deep);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.res h3{margin:0 0 10px;font-size:clamp(19px,2.4vw,26px);line-height:1.2}
+.bar{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0}
+.bar .let{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--deep);background:var(--c)}
+.bar .lab{font-size:15px;margin-bottom:3px}
+.bar .tr{height:22px;border-radius:6px;background:var(--deeper);overflow:hidden}
+.bar .fi{height:100%;background:var(--c);border-radius:6px;transition:width .5s}
+.bar .n{font-weight:700;font-size:18px;white-space:nowrap;text-align:right;min-width:5.5ch}
+.bar.right .lab::after{content:"  ✓ richtig";color:var(--lime);font-weight:700}
+.sum{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px}
+.sum .pill b{font-size:30px}
+/* Weitergeben */
+.pass{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px;min-height:100%}
+.pass .huge{font-size:clamp(34px,6vw,64px);font-weight:800;line-height:1.05}
+.pass .start{font-size:24px;font-weight:700;padding:18px 40px;background:var(--green)}
+.teacher{margin-top:28px;font-size:14px;background:transparent;border:2px dashed #2c6a4a;color:var(--muted)}
+.live{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:22px;max-width:1240px;margin:0 auto;align-items:start}
+.join{background:#fff;color:var(--deep);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:10px;text-align:center;position:sticky;top:0}
+.join .lead{color:#33584a;margin:0;font-size:15px;overflow-wrap:anywhere}
+.qrbox svg{width:100%;height:auto;display:block}
+.code{font-size:clamp(40px,5vw,60px);font-weight:800;letter-spacing:.12em;line-height:1}
+.join .ghost{color:var(--deep);border-color:#b8d3c4}
+.join.mini .qrbox,.join.mini .lead,.join.mini .warn{display:none}
+.warn{background:#fff3d6;border-radius:10px;padding:8px;font-size:14px;margin:0}
+.board h2{margin-top:0}
+@media(max-width:760px){.live{grid-template-columns:minmax(0,1fr)}.join{position:static}}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:var(--deep);border-radius:12px;padding:10px 16px;font-weight:500;z-index:30}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html" id="back">‹ Übersicht</a><h1 id="title">Entry-Ticket</h1><div class="btns"><button id="rules">Hilfe</button></div></div>
+<main class="scr" id="app"></main>
+<div class="over" id="help" hidden><div><h2>Entry-Ticket</h2><ul>
+  <li>Ein Ticket hat 1 bis 6 kurze Fragen mit 2 bis 5 Antworten. Eine Antwort kann als richtig markiert werden, muss aber nicht (Stimmung, Ampel).</li>
+  <li><b>Handzeichen:</b> Die Frage steht groß am Beamer, die Klasse zeigt A, B, C oder D per Hand oder Karte, du tippst die Anzahl ein.</li>
+  <li><b>Live mit QR:</b> Am Beamer erscheint ein QR-Code. Die Klasse scannt ihn mit den iPads und antwortet dort, die Balken wachsen live. Jedes Gerät zählt einmal.</li>
+  <li><b>Weitergeben:</b> Ein iPad wandert durch die Klasse. Jede und jeder beantwortet alle Fragen und gibt weiter. Niemand sieht die Antworten der anderen.</li>
+  <li>Gespeichert werden nur Tickets und die Anzahl der Antworten, keine Namen. Alles bleibt auf diesem Gerät.</li>
+  <li>„Link“ kopiert ein Ticket als Adresse, so kommt es auf ein anderes Gerät.</li>
+</ul><button id="close">Verstanden</button></div></div>
+<script src="spiel.js"></script>
+<script src="supabase-config.js"></script>
+<script src="supabase.js"></script>
+<script src="qrcode.js"></script>
+<script src="netz.js"></script>
+<script>
+{
+const COL=['#ffffff','#c6f06b','#7fd3a6','#ffb36b','#b9a7ff'],L='ABCDE';
+const PRE={
+  ampel:['Kann ich sicher','Bin unsicher','Kann ich noch nicht'],
+  skala:['1 – gar nicht','2','3','4','5 – sehr'],
+  janein:['Ja','Nein'],
+  stimmung:['Super','Gut','Geht so','Nicht so gut']
+};
+const TEMPL=[
+ {title:'Stimmung und Vorwissen',qs:[
+  {t:'Wie geht es dir heute?',o:PRE.stimmung.slice(),c:-1},
+  {t:'Wie gut kennst du dich mit dem heutigen Thema schon aus?',o:PRE.ampel.slice(),c:-1}]},
+ {title:'Bio: Die Zelle',qs:[
+  {t:'Wo findet die Zellatmung statt?',o:['Mitochondrium','Chloroplast','Zellkern','Vakuole'],c:0},
+  {t:'Was haben nur Pflanzenzellen?',o:['Zellmembran','Zellwand','Zellkern','Cytoplasma'],c:1},
+  {t:'Wo liegt der größte Teil der Erbinformation?',o:['Im Cytoplasma','In der Vakuole','Im Zellkern','In der Zellwand'],c:2}]},
+ {title:'Bio: Fotosynthese',qs:[
+  {t:'Welcher Stoff wird bei der Fotosynthese frei?',o:['Kohlenstoffdioxid','Sauerstoff','Stickstoff','Wasserstoff'],c:1},
+  {t:'Was braucht die Pflanze für die Fotosynthese?',o:['Licht, Wasser, Kohlenstoffdioxid','Licht, Sauerstoff, Zucker','Wasser, Stickstoff, Wärme','Nur Licht'],c:0},
+  {t:'In welchem Zellbestandteil läuft sie ab?',o:['Mitochondrium','Ribosom','Chloroplast','Zellkern'],c:2}]},
+ {title:'Sport: Aufwärmen',qs:[
+  {t:'Was passiert beim Aufwärmen mit der Körpertemperatur?',o:['Sie sinkt','Sie steigt','Sie bleibt gleich'],c:1},
+  {t:'Wie lange sollte ein allgemeines Aufwärmen etwa dauern?',o:['1–2 Minuten','10–15 Minuten','45 Minuten'],c:1},
+  {t:'Ich fühle mich heute fit für Sport.',o:PRE.ampel.slice(),c:-1}]}
+];
+const $=id=>document.getElementById(id),app=$('app');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let tickets=Spiel.load('entry-tickets')||TEMPL.map(t=>({...structuredClone(t),id:uid()}));
+let results=Spiel.load('entry-results')||{};
+function uid(){return Math.random().toString(36).slice(2,9)}
+function store(){Spiel.save('entry-tickets',tickets);Spiel.save('entry-results',results)}
+function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
+function setTitle(t){$('title').textContent=t;document.title=t}
+function sure(btn,fn){btn.onclick=()=>{if(btn.dataset.sure){fn()}else{btn.dataset.sure=1;const l=btn.textContent;btn.textContent='Sicher?';setTimeout(()=>{delete btn.dataset.sure;btn.textContent=l},2500)}}}
+
+/* Ticket per Link: #t=… (Base64 von JSON, UTF-8-sicher) */
+function enc(t){return btoa(unescape(encodeURIComponent(JSON.stringify({title:t.title,qs:t.qs}))))}
+function dec(s){return JSON.parse(decodeURIComponent(escape(atob(s))))}
+function valid(t){return t&&typeof t.title==='string'&&Array.isArray(t.qs)&&t.qs.length>0&&t.qs.every(q=>typeof q.t==='string'&&Array.isArray(q.o)&&q.o.length>=2)}
+function importHash(){
+  const m=location.hash.match(/^#t=(.+)$/);if(!m)return;
+  try{const t=dec(m[1]);if(!valid(t))throw 0;
+    t.qs=t.qs.slice(0,6).map(q=>({t:q.t.slice(0,200),o:q.o.slice(0,5).map(x=>String(x).slice(0,80)),c:Number.isInteger(q.c)&&q.c<q.o.length?q.c:-1}));
+    if(!tickets.some(x=>enc(x)===enc(t))){t.id=uid();tickets.unshift(t);store();toast('Ticket übernommen')}
+  }catch(e){toast('Link war beschädigt')}
+  history.replaceState(null,'',location.pathname);
+}
+
+/* Übersicht */
+function home(){
+  setTitle('Entry-Ticket');$('back').hidden=false;
+  app.innerHTML=`<div class="wrap">
+   <h2>Entry-Tickets</h2><p class="lead">Kurze Umfrage zum Stundenbeginn. Wähle ein Ticket und wie die Klasse antwortet.</p>
+   <div class="list">${tickets.map((t,i)=>{const r=results[t.id];return`<div class="card"><div class="t"><b>${esc(t.title)}</b><span>${t.qs.length} ${t.qs.length==1?'Frage':'Fragen'}${r?` · zuletzt ${r.n} Antworten am ${new Date(r.at).toLocaleDateString('de-DE')}`:''}</span></div>
+     <div class="acts"><button class="go" data-a="live" data-i="${i}">Live mit QR</button><button class="go" data-a="hand" data-i="${i}">Handzeichen</button><button class="go" data-a="pass" data-i="${i}">Weitergeben</button>${r?`<button data-a="last" data-i="${i}">Letzte Auswertung</button>`:''}<button class="ghost" data-a="edit" data-i="${i}">Bearbeiten</button></div></div>`}).join('')}
+   </div>
+   <div class="row"><button class="go" id="new">+ Neues Ticket</button></div>
+   <p class="sec">Als Schülerin oder Schüler beitreten</p><form class="row" id="jf"><input type="text" id="jc" maxlength="6" placeholder="Code, z. B. K7QX" autocapitalize="characters" autocomplete="off" style="max-width:220px"><button class="go">Beitreten</button></form></div>`;
+  $('jf').onsubmit=e=>{e.preventDefault();const c=Netz.sauber($('jc').value);if(c.length>=4)location.href=liveUrl(c);else toast('Code hat 4 Zeichen')};
+  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const t=tickets[+b.dataset.i];({live:()=>runLive(t),hand:()=>runHand(t),pass:()=>runPass(t),edit:()=>edit(t),last:()=>showRes(t,results[t.id],false)})[b.dataset.a]()});
+  $('new').onclick=()=>{const t={id:uid(),title:'Neues Ticket',qs:[{t:'',o:['',''],c:-1}]};edit(t,true)};
+  app.scrollTop=0;
+}
+
+/* Editor */
+function edit(orig,isNew){
+  const t=structuredClone(orig);setTitle(isNew?'Neues Ticket':'Ticket bearbeiten');
+  const draw=()=>{
+    app.innerHTML=`<div class="wrap">
+     <label for="tt">Titel</label><input type="text" id="tt" maxlength="60" value="${esc(t.title)}">
+     <p class="hint">Tipp auf einen Buchstaben, um die richtige Antwort zu markieren. Ohne Markierung ist es eine reine Meinungsfrage.</p>
+     ${t.qs.map((q,i)=>`<div class="q" data-q="${i}"><div class="qh"><b>Frage ${i+1}</b><div class="btns">${t.qs.length>1?`<button class="ghost" data-del="${i}">Entfernen</button>`:''}</div></div>
+       <input type="text" data-qt="${i}" maxlength="200" placeholder="Frage eingeben" value="${esc(q.t)}">
+       ${q.o.map((o,k)=>`<div class="opt"><span class="let ${q.c===k?'ok':''}" data-ok="${i},${k}" role="button" aria-label="Antwort ${L[k]} als richtig markieren">${L[k]}</span><input type="text" data-o="${i},${k}" maxlength="80" placeholder="Antwort ${L[k]}" value="${esc(o)}">${q.o.length>2?`<button class="ghost" data-od="${i},${k}" aria-label="Antwort entfernen">✕</button>`:''}</div>`).join('')}
+       <div class="presets">${q.o.length<5?`<button data-oa="${i}">+ Antwort</button>`:''}<button data-p="${i},ampel">Ampel</button><button data-p="${i},skala">Skala 1–5</button><button data-p="${i},janein">Ja/Nein</button><button data-p="${i},stimmung">Stimmung</button></div></div>`).join('')}
+     <div class="row">${t.qs.length<6?'<button id="qa">+ Frage</button>':''}</div>
+     <div class="row"><button class="go" id="sv">Speichern</button><button class="ghost" id="cx">Abbrechen</button>${isNew?'':'<button class="ghost" id="lk">Link kopieren</button><button class="ghost" id="dl">Löschen</button>'}</div></div>`;
+    const grab=()=>{t.title=$('tt').value;app.querySelectorAll('[data-qt]').forEach(e=>t.qs[+e.dataset.qt].t=e.value);app.querySelectorAll('[data-o]').forEach(e=>{const[i,k]=e.dataset.o.split(',').map(Number);t.qs[i].o[k]=e.value})};
+    const on=(sel,fn)=>app.querySelectorAll(sel).forEach(e=>e.onclick=()=>{grab();fn(e);draw()});
+    on('[data-ok]',e=>{const[i,k]=e.dataset.ok.split(',').map(Number);t.qs[i].c=t.qs[i].c===k?-1:k});
+    on('[data-oa]',e=>t.qs[+e.dataset.oa].o.push(''));
+    on('[data-od]',e=>{const[i,k]=e.dataset.od.split(',').map(Number),q=t.qs[i];q.o.splice(k,1);if(q.c===k)q.c=-1;else if(q.c>k)q.c--});
+    on('[data-p]',e=>{const[i,p]=e.dataset.p.split(',');t.qs[+i].o=PRE[p].slice();t.qs[+i].c=-1});
+    on('[data-del]',e=>t.qs.splice(+e.dataset.del,1));
+    if($('qa'))$('qa').onclick=()=>{grab();t.qs.push({t:'',o:['',''],c:-1});draw();app.scrollTop=app.scrollHeight};
+    $('cx').onclick=home;
+    $('sv').onclick=()=>{grab();
+      t.title=t.title.trim()||'Ohne Titel';
+      t.qs=t.qs.map(q=>({...q,t:q.t.trim(),o:q.o.map(o=>o.trim())}));
+      const bad=t.qs.findIndex(q=>!q.t||q.o.some(o=>!o));
+      if(bad>=0){toast(`Frage ${bad+1}: Frage und alle Antworten ausfüllen`);return}
+      const i=tickets.findIndex(x=>x.id===t.id);
+      if(i>=0){if(enc(tickets[i])!==enc(t))delete results[t.id];tickets[i]=t}else tickets.unshift(t);
+      store();home();toast('Gespeichert')};
+    if($('lk'))$('lk').onclick=()=>{grab();const url=location.href.split('#')[0]+'#t='+enc(t);
+      (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>toast('Link kopiert'),()=>prompt('Link kopieren:',url))};
+    if($('dl'))sure($('dl'),()=>{tickets=tickets.filter(x=>x.id!==t.id);delete results[t.id];store();home()});
+  };
+  draw();app.scrollTop=0;
+}
+
+/* Modus Handzeichen: Lehrkraft zählt pro Frage */
+function runHand(t){
+  const cnt=t.qs.map(q=>q.o.map(()=>0));let i=0;setTitle(t.title);
+  const draw=()=>{const q=t.qs[i];
+    app.innerHTML=`<div class="stage"><div class="qn">Frage ${i+1} von ${t.qs.length} · zeigt eure Antwort per Handzeichen</div><p class="qt">${esc(q.t)}</p>
+     <div class="ans hand">${q.o.map((o,k)=>`<div class="a" style="--c:${COL[k]}"><span class="let">${L[k]}</span><span class="txt">${esc(o)}</span><span class="cnt"><button data-m="${k}" aria-label="weniger">−</button><b>${cnt[i][k]}</b><button data-pl="${k}" aria-label="mehr">+</button></span></div>`).join('')}</div>
+     <div class="nav"><button class="ghost" id="pv" ${i?'':'disabled'}>‹ Zurück</button><button class="go big" id="nx">${i<t.qs.length-1?'Nächste Frage ›':'Auswerten'}</button></div></div>`;
+    app.querySelectorAll('[data-pl]').forEach(b=>b.onclick=()=>{cnt[i][+b.dataset.pl]++;b.previousElementSibling.textContent=cnt[i][+b.dataset.pl]});
+    app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const k=+b.dataset.m;if(cnt[i][k]>0)cnt[i][k]--;b.nextElementSibling.textContent=cnt[i][k]});
+    $('pv').onclick=()=>{i--;draw()};
+    $('nx').onclick=()=>{if(i<t.qs.length-1){i++;draw()}else finish(t,{counts:cnt,n:Math.max(...cnt.map(c=>c.reduce((a,b)=>a+b,0))),scores:null})};
+    app.scrollTop=0;
+  };
+  draw();
+}
+
+/* Fragen nacheinander beantworten (Weitergeben und Live) */
+function askAll(t,done,i=0,pick=[]){const q=t.qs[i];
+  app.innerHTML=`<div class="stage"><div class="qn">Frage ${i+1} von ${t.qs.length}</div><p class="qt">${esc(q.t)}</p>
+   <div class="ans">${q.o.map((o,k)=>`<button class="a ${pick[i]===k?'sel':''}" style="--c:${COL[k]}" data-k="${k}"><span class="let">${L[k]}</span><span class="txt">${esc(o)}</span></button>`).join('')}</div>
+   <div class="nav"><button class="ghost" id="pv" ${i?'':'disabled'}>‹ Zurück</button><button class="go big" id="nx" ${pick[i]==null?'disabled':''}>${i<t.qs.length-1?'Weiter ›':'Abgeben'}</button></div></div>`;
+  app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{pick[i]=+b.dataset.k;app.querySelectorAll('[data-k]').forEach(x=>x.classList.toggle('sel',x===b));$('nx').disabled=false});
+  $('pv').onclick=()=>askAll(t,done,i-1,pick);
+  $('nx').onclick=()=>i<t.qs.length-1?askAll(t,done,i+1,pick):done(pick);
+  app.scrollTop=0;
+}
+function tally(t){return{counts:t.qs.map(q=>q.o.map(()=>0)),n:0,scores:t.qs.some(q=>q.c>=0)?Array(t.qs.filter(q=>q.c>=0).length+1).fill(0):null}}
+function add(t,r,pick){pick.forEach((k,j)=>r.counts[j][k]++);r.n++;if(r.scores)r.scores[t.qs.reduce((s,q,j)=>s+(q.c>=0&&pick[j]===q.c?1:0),0)]++}
+
+/* Modus Weitergeben: ein iPad, jede Person beantwortet alles anonym */
+function runPass(t){
+  const r=tally(t);setTitle(t.title);$('back').hidden=true;
+  const wait=()=>{
+    app.innerHTML=`<div class="pass"><div class="qn">${r.n?`${r.n} ${r.n==1?'Person hat':'Personen haben'} geantwortet`:'Noch keine Antworten'}</div>
+     <div class="huge">Du bist dran!</div><p class="lead">${t.qs.length} kurze ${t.qs.length==1?'Frage':'Fragen'}. Deine Antworten sieht niemand einzeln.</p>
+     <button class="start" id="st">Start</button><button class="teacher" id="ev">Lehrkraft: Umfrage beenden</button></div>`;
+    $('st').onclick=()=>askAll(t,pick=>{add(t,r,pick);
+      app.innerHTML=`<div class="pass"><div class="huge">Danke!</div><p class="lead">Gib das iPad jetzt weiter.</p><button class="start" id="ok">Nächste Person</button></div>`;
+      $('ok').onclick=wait});
+    sure($('ev'),()=>{$('back').hidden=false;finish(t,r)});
+  };
+  wait();
+}
+
+/* Modus Live: Lehrkraft-Gerät zeigt QR-Code, Schüler-iPads antworten selbst. Pro Gerät zählt eine Abgabe (zufällige Sitzungs-Kennung, kein Name). */
+function liveUrl(raum){return location.href.split(/[?#]/)[0]+'?raum='+raum}
+function runLive(t){
+  const raum=Netz.code(),picks=new Map(),tk={title:t.title,qs:t.qs};let peers=0,net,open=true;
+  setTitle(t.title);
+  const calc=()=>{const r=tally(t);picks.forEach(p=>add(t,r,p));return r};
+  const draw=()=>{const r=calc();
+    $('lv').innerHTML=`<div class="sum"><div class="pill"><span>verbunden</span><b>${peers}</b></div><div class="pill"><span>abgegeben</span><b>${r.n}</b></div></div>${resBody(t,r)}`};
+  app.innerHTML=`<div class="live"><div class="join"><div class="qrbox" id="qr"></div><div class="code">${raum}</div>
+     <p class="lead">QR-Code scannen oder Code unter<br><b>${esc(location.host+location.pathname.replace(/[^/]*$/,''))}entry.html</b> eingeben.</p>
+     ${Netz.online?'':'<p class="warn">Testmodus ohne Server: Nur andere Tabs dieses Browsers können beitreten.</p>'}
+     <button class="go big" id="end">Umfrage beenden</button><button class="ghost" id="hide">QR ausblenden</button></div>
+   <div class="board"><h2>${esc(t.title)}</h2><div id="lv"></div></div></div>`;
+  $('qr').innerHTML=Netz.qr(liveUrl(raum));
+  $('hide').onclick=()=>{const j=app.querySelector('.join');j.classList.toggle('mini');$('hide').textContent=j.classList.contains('mini')?'QR zeigen':'QR ausblenden'};
+  net=Netz.join('entry',raum,{
+    onPeers:ids=>{peers=ids.length;draw();if(open)net.send('ticket',tk)},
+    onStatus:s=>{if(s==='verbunden')net.send('ticket',tk)},
+    onMsg:(typ,d,von)=>{
+      if(typ==='hallo'&&open)net.send('ticket',tk);
+      if(typ==='antwort'&&open&&Array.isArray(d)&&d.length===t.qs.length&&d.every((k,j)=>Number.isInteger(k)&&k>=0&&k<t.qs[j].o.length)){picks.set(von,d);draw();net.send('danke',{an:von})}
+    }});
+  sure($('end'),()=>{open=false;net.send('ende',{});setTimeout(()=>net.leave(),800);finish(t,calc())});
+  draw();
+}
+/* Schüler-Seite nach QR-Scan: nur Fragen, keine Ticketliste */
+function student(raum){
+  $('back').hidden=true;$('rules').hidden=true;setTitle('Entry-Ticket');
+  let t=null,sent=false,ended=false;
+  const msg=(h,p)=>{app.innerHTML=`<div class="pass"><div class="huge">${h}</div><p class="lead">${p}</p></div>`};
+  msg('Einen Moment …',`Verbinde mit Raum ${esc(raum)}.`);
+  const net=Netz.join('entry',raum,{
+    onStatus:s=>{if(s==='verbunden')net.send('hallo',{});if(s==='fehler')msg('Keine Verbindung','Prüfe das WLAN und scanne den Code noch einmal.')},
+    onMsg:(typ,d,von)=>{
+      if(typ==='ticket'&&!t&&!ended&&valid(d)){t=d;setTitle(t.title);askAll(t,pick=>{sent=true;net.send('antwort',pick);msg('Wird gesendet …','')})}
+      if(typ==='danke'&&d&&d.an===Netz.id&&sent)msg('Danke!','Deine Antwort ist angekommen. Du kannst das iPad jetzt weglegen.');
+      if(typ==='ende'){ended=true;msg('Umfrage beendet',sent?'Danke fürs Mitmachen.':'Die Lehrkraft hat die Umfrage geschlossen.')}
+    }});
+  setTimeout(()=>{if(!t&&!ended)msg('Noch kein Ticket','Ist die Umfrage am Lehrkraft-Gerät geöffnet? Prüfe den Code: '+esc(raum))},8000);
+}
+
+function finish(t,r){r.at=Date.now();results[t.id]=r;store();showRes(t,r,true)}
+
+/* Auswertung */
+function resBody(t,r){
+  const qc=t.qs.filter(q=>q.c>=0);
+  let right=0,total=0;t.qs.forEach((q,j)=>{if(q.c<0)return;right+=r.counts[j][q.c];total+=r.counts[j].reduce((a,b)=>a+b,0)});
+  return `<div class="sum">${qc.length&&total?`<div class="pill"><span>richtig insgesamt</span><b>${Math.round(100*right/total)} %</b></div>`:''}
+    ${r.scores&&r.n?`<div class="pill"><span>alles richtig</span><b>${r.scores[r.scores.length-1]} von ${r.n}</b></div>`:''}</div>
+   ${t.qs.map((q,j)=>{const s=r.counts[j].reduce((a,b)=>a+b,0),mx=Math.max(1,...r.counts[j]);
+     return`<div class="res"><h3>${j+1}. ${esc(q.t)}</h3>${q.o.map((o,k)=>`<div class="bar ${q.c===k?'right':''}" style="--c:${COL[k]}"><span class="let">${L[k]}</span><div><div class="lab">${esc(o)}</div><div class="tr"><div class="fi" style="width:${100*r.counts[j][k]/mx}%"></div></div></div><span class="n">${r.counts[j][k]}${s?` · ${Math.round(100*r.counts[j][k]/s)} %`:''}</span></div>`).join('')}</div>`}).join('')}
+   ${r.scores&&r.n?`<div class="res"><h3>Wie viele Fragen hatten die Einzelnen richtig?</h3>${r.scores.map((v,k)=>`<div class="bar" style="--c:${COL[1]}"><span class="let">${k}</span><div><div class="lab">${k} von ${qc.length} richtig</div><div class="tr"><div class="fi" style="width:${100*v/Math.max(1,...r.scores)}%"></div></div></div><span class="n">${v}</span></div>`).join('')}</div>`:''}`;
+}
+function showRes(t,r){
+  setTitle('Auswertung');$('back').hidden=false;
+  app.innerHTML=`<div class="wrap"><h2>${esc(t.title)}</h2><div class="sum"><div class="pill"><span>Antworten</span><b>${r.n}</b></div></div>${resBody(t,r)}
+   <div class="row"><button class="go" id="hm">Zur Übersicht</button></div></div>`;
+  $('hm').onclick=home;app.scrollTop=0;
+}
+
+Spiel.rules();
+const qRaum=new URLSearchParams(location.search).get('raum');
+if(qRaum)student(Netz.sauber(qRaum));else{importHash();home()}
+}
+</script>
+</body>
+</html>
