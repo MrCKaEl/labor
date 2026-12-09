@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Vokabeltrainer</title>
+<link rel="stylesheet" href="fonts/rubik.css">
+<link rel="stylesheet" href="spiel.css">
+<style>
+/* Vokabeltrainer: Liste einfügen, mit Karteikarten, Schreiben oder Auswahl üben. Alles bleibt im Browser. */
+body{overflow:auto;-webkit-user-select:text;user-select:text}
+.scr{flex:1;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+section{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--deep);border-radius:18px;padding:16px}
+h2{margin:0 0 8px;font-size:20px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input,textarea,select{font:16px Rubik,system-ui,sans-serif;width:100%;background:var(--deeper);color:var(--ink);border:2px solid #1f5a3d;border-radius:12px;padding:10px 12px}
+textarea{min-height:220px;resize:vertical;line-height:1.5}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--lime)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;background:var(--deeper)}
+.seg button.on{background:#fff;color:var(--deep)}
+.big{width:100%;background:var(--lime);color:var(--deeper);font-weight:800;font-size:19px;min-height:56px}
+.muted{color:var(--muted);font-size:14px}
+.q{font-size:clamp(26px,7vw,40px);font-weight:800;text-align:center;line-height:1.15;overflow-wrap:anywhere;margin:6px 0}
+.a{font-size:clamp(22px,6vw,32px);text-align:center;color:var(--lime);overflow-wrap:anywhere;min-height:1.3em}
+.flash{min-height:230px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;cursor:pointer}
+.prog{height:8px;background:var(--deeper);border-radius:99px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--lime);width:0;transition:width .25s}
+.choices{display:grid;grid-template-columns:1fr;gap:8px}
+@media(min-width:560px){.choices{grid-template-columns:1fr 1fr}}
+.choices button{min-height:58px;font-size:18px;background:var(--deeper)}
+.choices button.ok{background:var(--green);outline:3px solid var(--lime)}
+.choices button.no{background:#7a2b1c}
+.fb{text-align:center;min-height:1.5em;font-size:18px}
+.fb.ok{color:var(--lime)}.fb.no{color:var(--red)}
+.speak{background:transparent;border:2px solid #1f5a3d;padding:6px 12px;min-height:40px;font-size:15px}
+.list{max-height:300px;overflow:auto;font-size:15px}
+.list div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #1f5a3d}
+.list div:first-child{border-top:0}
+.list b{color:var(--lime)}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ Labor</a><h1>Vokabeltrainer</h1><span class="btns"><button id="rules">?</button></span></div>
+<main class="scr"><div class="wrap">
+
+<section id="vEdit">
+  <div class="card">
+    <h2>Deine Vokabeln</h2>
+    <p class="muted">Eine Vokabel pro Zeile: <b>Fremdwort = Deutsch</b>. Mehrere richtige Antworten mit Komma oder Schrägstrich trennen, zum Beispiel „la maison = das Haus“ oder „to leave = verlassen, abfahren“.</p>
+    <label for="title">Titel (optional)</label>
+    <input id="title" placeholder="z. B. Unit 3 Vokabeltest" autocomplete="off">
+    <label for="lang">Sprache (für das Vorlesen)</label>
+    <select id="lang">
+      <option value="en-GB">Englisch</option>
+      <option value="fr-FR">Französisch</option>
+      <option value="es-ES">Spanisch</option>
+      <option value="la">Latein (ohne Vorlesen)</option>
+      <option value="it-IT">Italienisch</option>
+      <option value="nl-NL">Niederländisch</option>
+    </select>
+    <label for="txt">Liste</label>
+    <textarea id="txt" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="the island = die Insel&#10;to arrive = ankommen&#10;although = obwohl"></textarea>
+    <p class="muted" id="count"></p>
+  </div>
+  <div class="card">
+    <h2>So üben</h2>
+    <label>Art</label>
+    <div class="seg" id="modeSeg"><button data-v="card">Karteikarten</button><button data-v="choice">Auswahl</button><button data-v="write">Schreiben</button></div>
+    <label>Richtung</label>
+    <div class="seg" id="dirSeg"><button data-v="fd">Fremd → Deutsch</button><button data-v="df">Deutsch → Fremd</button><button data-v="mix">Gemischt</button></div>
+    <p class="muted" style="margin-top:12px">Tipp: erst Karteikarten, dann Auswahl, zum Schluss Schreiben in Richtung Deutsch → Fremd. Falsche Vokabeln kommen so lange wieder, bis alle sitzen.</p>
+    <button class="big" id="start">Los geht's</button>
+  </div>
+  <div class="card">
+    <div class="row"><button id="share">Link zum Teilen kopieren</button><button id="clear">Liste leeren</button></div>
+    <p class="muted" id="shareInfo">Der Link enthält die ganze Liste. Wer ihn öffnet, hat sofort dieselben Vokabeln, ohne Anmeldung.</p>
+  </div>
+</section>
+
+<section id="vPlay" hidden>
+  <div class="card">
+    <div class="row" style="align-items:center"><span class="muted" id="pinfo"></span><button id="stop" style="flex:0 0 auto">Beenden</button></div>
+    <div class="prog" style="margin-top:10px"><i id="pbar"></i></div>
+  </div>
+  <div class="card" id="pCard">
+    <div class="flash" id="flash">
+      <div class="q" id="q"></div>
+      <div class="a" id="a"></div>
+      <span class="muted" id="hint">Tippen zum Umdrehen</span>
+    </div>
+    <div class="row" id="cardBtns" hidden><button id="cNo" style="background:#7a2b1c">Noch nicht</button><button id="cYes" style="background:var(--green)">Gewusst</button></div>
+  </div>
+  <div class="card" id="pChoice" hidden>
+    <div class="q" id="cq"></div>
+    <div class="choices" id="choices"></div>
+    <div class="fb" id="cfb"></div>
+  </div>
+  <div class="card" id="pWrite" hidden>
+    <div class="q" id="wq"></div>
+    <form id="wForm" class="row" autocomplete="off">
+      <input id="wIn" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Antwort">
+      <button style="flex:0 0 auto;background:var(--green)">Prüfen</button>
+    </form>
+    <div class="fb" id="wfb"></div>
+    <div class="row" style="margin-top:8px"><button id="wSkip">Weiß ich nicht</button><button id="wOk" hidden>War doch richtig</button></div>
+  </div>
+  <div style="text-align:center"><button class="speak" id="say">🔊 Vorlesen</button></div>
+</section>
+
+<section id="vDone" hidden>
+  <div class="card" style="text-align:center">
+    <h2 style="font-size:28px">Geschafft!</h2>
+    <p id="dInfo"></p>
+    <div class="row"><button class="big" id="again" style="flex:1">Nochmal</button></div>
+    <div class="row" style="margin-top:8px"><button id="onlyHard">Nur die schweren</button><button id="back">Zur Liste</button></div>
+  </div>
+  <div class="card" id="hardBox" hidden><h2>Die waren schwer</h2><div class="list" id="hardList"></div></div>
+</section>
+
+</div></main>
+
+<div class="over" id="help" hidden><div>
+  <h2>So geht's</h2>
+  <ul>
+    <li>Vokabeln abtippen oder einfügen: eine pro Zeile, „Fremdwort = Deutsch“. Statt „=“ gehen auch Tab, Semikolon oder „ - “.</li>
+    <li><b>Karteikarten</b>: Karte antippen, ehrlich sagen, ob du sie wusstest.</li>
+    <li><b>Auswahl</b>: aus vier Antworten die richtige finden.</li>
+    <li><b>Schreiben</b>: Antwort tippen. Groß- und Kleinschreibung zählt nicht, Artikel und „to“ vor Verben auch nicht. Bei einem kleinen Tippfehler hilft „War doch richtig“.</li>
+    <li>Was falsch war, kommt später in der Runde wieder.</li>
+    <li>Die Liste bleibt nur auf diesem Gerät gespeichert. Mit dem Teilen-Link bekommt ein anderes Gerät dieselbe Liste.</li>
+  </ul>
+  <button id="close">Verstanden</button>
+</div></div>
+
+<script src="spiel.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var st=Spiel.load('vokabeln')||{title:'',lang:'en-GB',txt:'',mode:'card',dir:'fd'};
+
+/* Liste aus dem Link übernehmen */
+function fromHash(){
+  var m=location.hash.match(/^#v=(.+)$/); if(!m) return false;
+  try{
+    var o=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]).replace(/-/g,'+').replace(/_/g,'/')))));
+    if(o && typeof o.txt==='string'){ st.title=o.title||''; st.lang=o.lang||'en-GB'; st.txt=o.txt; Spiel.save('vokabeln',st); }
+    history.replaceState(null,'',location.pathname);
+    return true;
+  }catch(e){ return false; }
+}
+fromHash();
+
+function parse(t){
+  var out=[];
+  t.split(/\r?\n/).forEach(function(line){
+    line=line.trim(); if(!line) return;
+    var p=line.split(/\s*=\s*|\t+|\s*;\s*|\s+[-–—]\s+|\s*:\s+/);
+    if(p.length<2) return;
+    var f=p[0].trim(), d=p.slice(1).join(', ').trim();
+    if(f&&d) out.push({f:f,d:d});
+  });
+  return out;
+}
+function norm(s){
+  return s.toLowerCase().replace(/\b[ldjmnst]['’]/g,'').replace(/\(.*?\)/g,' ').replace(/[.!?¡¿"„“”'’`´]/g,'').replace(/\s+/g,' ').trim();
+}
+var ARTS=/^(der|die|das|ein|eine|einen|sich|the|a|an|to|le|la|les|l|un|une|des|el|los|las|il|lo|gli|i|de|het|een)\s+/;
+function core(s){ var n=norm(s); for(var i=0;i<3;i++){ var m=n.replace(ARTS,''); if(m===n) break; n=m; } return n; }
+function alts(s){ return s.split(/\s*[,\/]\s*|\s+oder\s+|\s+or\s+/).map(core).filter(Boolean).concat([core(s)]); }
+function check(input, answer){
+  var i=core(input); if(!i) return false;
+  return alts(answer).indexOf(i)>=0;
+}
+
+/* Bearbeiten */
+var txt=$('txt'), title=$('title'), lang=$('lang');
+txt.value=st.txt; title.value=st.title; lang.value=st.lang;
+function upd(){
+  st.txt=txt.value; st.title=title.value; st.lang=lang.value; Spiel.save('vokabeln',st);
+  var n=parse(st.txt).length;
+  $('count').textContent=n? n+' Vokabeln erkannt' : 'Noch keine Vokabeln erkannt';
+  $('start').disabled=n<1;
+}
+[txt,title,lang].forEach(function(el){ el.addEventListener('input',upd); el.addEventListener('change',upd); });
+function seg(id,key){
+  var box=$(id);
+  function paint(){ box.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.v===st[key]); }); }
+  box.querySelectorAll('button').forEach(function(b){ b.onclick=function(){ st[key]=b.dataset.v; Spiel.save('vokabeln',st); paint(); }; });
+  paint();
+}
+seg('modeSeg','mode'); seg('dirSeg','dir'); upd();
+Spiel.rules();
+
+$('share').onclick=function(){
+  var raw=JSON.stringify({title:st.title,lang:st.lang,txt:st.txt});
+  var b=btoa(unescape(encodeURIComponent(raw))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  var url=location.origin+location.pathname+'#v='+b;
+  var done=function(){ $('shareInfo').textContent='Link kopiert. Per Messenger oder Mail an das andere Gerät schicken.'; };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done,function(){ prompt('Link kopieren:',url); });
+  else prompt('Link kopieren:',url);
+};
+Spiel.reset($('clear'),function(){return txt.value.trim().length>0;},function(){ txt.value=''; title.value=''; upd(); });
+
+/* Vorlesen */
+var voices=[];
+function lv(){ try{ voices=speechSynthesis.getVoices()||[]; }catch(e){} }
+if(window.speechSynthesis){ lv(); speechSynthesis.onvoiceschanged=lv; }
+function speak(text){
+  if(!window.speechSynthesis || st.lang==='la') return;
+  try{
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(text.replace(/\(.*?\)/g,'')); u.lang=st.lang; u.rate=.9;
+    var base=st.lang.slice(0,2), pool=voices.filter(function(v){ return (v.lang||'').replace('_','-').indexOf(base)===0; });
+    var v=pool.filter(function(x){ return (x.lang||'').replace('_','-')===st.lang; })[0]||pool[0]; if(v) u.voice=v;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+$('say').onclick=function(){ if(cur) speak(cur.it.f); };
+
+/* Üben */
+var all=[], queue=[], cur=null, total=0, doneN=0, wrong={}, tries=0, mode='card', subset=null;
+function show(id){ ['vEdit','vPlay','vDone'].forEach(function(x){ $(x).hidden=(x!==id); }); window.scrollTo(0,0); }
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+function startRound(list){
+  all=parse(st.txt); if(!all.length) return;
+  var items=list||all; subset=list||null;
+  mode=st.mode; wrong={}; tries=0; doneN=0; total=items.length;
+  queue=shuffle(items.map(function(it){ return {it:it, dir: st.dir==='mix' ? (Math.random()<.5?'fd':'df') : st.dir}; }));
+  $('say').hidden=(st.lang==='la'||!window.speechSynthesis);
+  show('vPlay'); next();
+}
+function qa(c){ return c.dir==='fd' ? {q:c.it.f, a:c.it.d} : {q:c.it.d, a:c.it.f}; }
+function info(){
+  $('pinfo').textContent=(st.title?st.title+' · ':'')+doneN+' von '+total+' sitzen';
+  $('pbar').style.width=(total?doneN/total*100:0)+'%';
+}
+function next(){
+  info();
+  if(!queue.length){ finish(); return; }
+  cur=queue.shift(); var x=qa(cur);
+  $('pCard').hidden=mode!=='card'; $('pChoice').hidden=mode!=='choice'; $('pWrite').hidden=mode!=='write';
+  if(mode==='card'){
+    $('q').textContent=x.q; $('a').textContent=''; $('hint').hidden=false; $('cardBtns').hidden=true; flipped=false;
+  } else if(mode==='choice'){
+    $('cq').textContent=x.q; $('cfb').textContent=''; $('cfb').className='fb';
+    var key=cur.dir==='fd'?'d':'f', opts=[x.a], pool=shuffle(all.filter(function(o){ return o!==cur.it && norm(o[key])!==norm(x.a); }));
+    for(var i=0;i<pool.length && opts.length<4;i++){ if(opts.indexOf(pool[i][key])<0) opts.push(pool[i][key]); }
+    shuffle(opts); var box=$('choices'); box.textContent='';
+    opts.forEach(function(o){
+      var b=document.createElement('button'); b.textContent=o;
+      b.onclick=function(){
+        if(box.dataset.lock) return; box.dataset.lock=1;
+        var ok=o===x.a;
+        box.querySelectorAll('button').forEach(function(bb){ if(bb.textContent===x.a) bb.classList.add('ok'); });
+        if(!ok) b.classList.add('no');
+        $('cfb').textContent=ok?'Richtig!':'Richtig wäre: '+x.a; $('cfb').className='fb '+(ok?'ok':'no');
+        if(cur.dir==='df'||ok) speak(cur.it.f);
+        result(ok, ok?700:1800);
+      };
+      box.append(b);
+    });
+    delete box.dataset.lock;
+  } else {
+    $('wq').textContent=x.q; $('wIn').value=''; $('wfb').textContent=''; $('wfb').className='fb'; $('wOk').hidden=true; $('wSkip').hidden=false;
+    wLock=false; setTimeout(function(){ $('wIn').focus(); },50);
+  }
+  if(cur.dir==='fd') speak(cur.it.f);
+}
+function result(ok, delay){
+  tries++;
+  if(ok){ doneN++; }
+  else { wrong[cur.it.f]=cur.it; var pos=Math.min(queue.length, 2+Math.floor(Math.random()*3)); queue.splice(pos,0,cur); }
+  info();
+  pending=setTimeout(next, delay);
+}
+var pending=null, flipped=false, wLock=false;
+$('flash').onclick=function(){
+  if(mode!=='card'||flipped) return; flipped=true;
+  var x=qa(cur); $('a').textContent=x.a; $('hint').hidden=true; $('cardBtns').hidden=false;
+  if(cur.dir==='df') speak(cur.it.f);
+};
+$('cYes').onclick=function(){ result(true,0); };
+$('cNo').onclick=function(){ result(false,0); };
+$('wForm').onsubmit=function(e){
+  e.preventDefault(); if(wLock) return;
+  var v=$('wIn').value; if(!v.trim()) return;
+  var x=qa(cur), ok=check(v,x.a); wLock=true;
+  $('wfb').textContent=ok?'Richtig! '+(norm(v)!==norm(x.a)?'('+x.a+')':''):'Richtig wäre: '+x.a; $('wfb').className='fb '+(ok?'ok':'no');
+  if(cur.dir==='df') speak(cur.it.f);
+  if(ok){ result(true,900); }
+  else { $('wOk').hidden=false; $('wSkip').hidden=true; $('wOk').dataset.v='1'; pending=setTimeout(function(){ $('wOk').hidden=true; result(false,0); },2600); }
+};
+$('wOk').onclick=function(){ clearTimeout(pending); $('wOk').hidden=true; $('wfb').textContent='Zählt als richtig'; $('wfb').className='fb ok'; result(true,500); };
+$('wSkip').onclick=function(){ if(wLock) return; wLock=true; var x=qa(cur); $('wfb').textContent='Richtig wäre: '+x.a; $('wfb').className='fb no'; speak(cur.it.f); result(false,2000); };
+function finish(){
+  clearTimeout(pending);
+  var hard=Object.keys(wrong).map(function(k){ return wrong[k]; });
+  $('dInfo').textContent= total+' Vokabeln, '+tries+' Versuche. '+(hard.length? hard.length+' brauchten mehr als einen Anlauf.' : 'Alles beim ersten Mal richtig!');
+  $('hardBox').hidden=!hard.length; $('onlyHard').hidden=!hard.length;
+  var l=$('hardList'); l.textContent='';
+  hard.forEach(function(h){ var d=document.createElement('div'); var b=document.createElement('b'); b.textContent=h.f; var s=document.createElement('span'); s.textContent=h.d; d.append(b,s); l.append(d); });
+  lastHard=hard; show('vDone');
+}
+var lastHard=[];
+$('start').onclick=function(){ startRound(); };
+$('again').onclick=function(){ startRound(subset); };
+$('onlyHard').onclick=function(){ startRound(lastHard.slice()); };
+$('back').onclick=function(){ show('vEdit'); };
+$('stop').onclick=function(){ clearTimeout(pending); try{speechSynthesis.cancel();}catch(e){} show('vEdit'); };
+})();
+</script>
+</body>
+</html>
