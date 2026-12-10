@@ -81,6 +81,7 @@
 .sheet p{margin:0 0 12px}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:12px}
 .opts button{text-align:left;min-height:56px;line-height:1.25}
+.opts button small{display:block;font-size:13px;color:#d5ecdf;font-weight:400;margin-top:3px}
 .toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#fff;color:var(--deep);font-weight:600;border-radius:12px;padding:10px 16px;z-index:40;max-width:90vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 .toast.bad{background:var(--red);color:#fff}
 </style>
@@ -123,7 +124,9 @@
 <div class="over" id="help" hidden><div><h2>So geht das Versteckspiel</h2><ul>
   <li><b>Steuerung:</b> Auf der linken Bildhälfte ziehen bewegt dich (Joystick), auf der rechten wischen dreht den Blick. Du schwebst immer in Blickrichtung. Antippen zeigt, was eine Struktur ist. Am Rechner: W A S D, Q und E für ab und auf, Maus ziehen zum Umsehen.</li>
   <li>Die Lehrkraft eröffnet einen Raum und zeigt den QR-Code. Alle treten mit Spitznamen bei, keinem echten Namen. Es gibt Team Weiß und Team Grün.</li>
-  <li><b>Verstecken:</b> Schwebe zu einem Ort, zum Beispiel ins Stroma eines Chloroplasten. Sobald unten „Hier verstecken“ erscheint, wählst du eine Tarnung. Du wirst zu dieser Struktur, genau dort, wo du schwebst. Passt die Tarnung nicht zum Ort, fällt sie auf.</li>
+  <li><b>Form:</b> Du siehst deine Figur von hinten. Mit dem Knopf „Form“ verwandelst du dich in eine Struktur. Zu Beginn hast du sechs Formen.</li>
+  <li><b>Verstecken:</b> Schwebe in deiner Form zu einem Ort, zum Beispiel ins Stroma eines Chloroplasten, und tippe auf „Hier verstecken“. Passt deine Form nicht zum Ort, fällt sie auf. „Versteck verlassen“ lässt dich bis zum Start der Suche umziehen.</li>
+  <li><b>Neue Formen:</b> Wer ein Versteck schon nach dem Rätsel oder dem Bereich findet oder mit passender Tarnung entkommt, darf eine neue Form wählen.</li>
   <li><b>Suchen:</b> Jedes Versteck hat eine Hinweiskarte. Zuerst ein Rätsel zur Funktion der Tarnung, nach jeder Fehlsuche ein deutlicherer Hinweis: erst der Bereich, dann die Tarnung. Tippe eine verdächtige Struktur an und drück „Durchsuchen“. Nach drei Fehlsuchen ist das Versteck entkommen.</li>
   <li><b>Punkte:</b> Fund nach dem Rätsel 3, nach dem Bereich 2, nach der Tarnung 1. Entkommen mit passender Tarnung bringt dem versteckten Team 3. Dann tauschen die Teams.</li>
   <li>Die Zelle ist nicht maßstabsgetreu: Du bist ein Nanoroboter, die Organellen sind riesig.</li>
@@ -150,12 +153,14 @@ const TEAM=['Weiß','Grün'],MAXLOG=8,HIDE_RANGE=5;
 // ---------- Spiellogik (nur auf dem eröffnenden Gerät) ----------
 let S=null,SEC=null;
 let host=false,local=false,free=false,raum='',net=null,peers=[],status='',V=null,me=Netz.id,helloT=0;
-const fresh=()=>({phase:'lobby',round:1,hideTeam:0,players:{},score:[0,0],clues:[],objs:[],searched:[],log:[],fb:{},reveal:null,n:0});
+const fresh=()=>({phase:'lobby',round:1,hideTeam:0,players:{},score:[0,0],clues:[],objs:[],searched:[],log:[],fb:{},rw:{},reveal:null,n:0});
 const online=id=>local||peers.includes(id);
 const nickOf=id=>(S.players[id]||{}).nick||'?';
 function say(t){S.log.unshift(t);S.log.length=Math.min(S.log.length,MAXLOG)}
 function fb(id,txt,ok=true){S.fb[id]={txt,ok,n:(S.fb[id]?.n||0)+1}}
 function teamSize(t){return Object.values(S.players).filter(p=>p.team===t).length}
+const rewardKey=id=>local?'T'+S.players[id].team:id;
+function grant(id){const k=rewardKey(id);S.rw[k]=(S.rw[k]||0)+1;fb(id,'Neue Form freigeschaltet! Tippe auf „Neue Form wählen“.');}
 const nativeSite=id=>{const n=Welt.natives().find(n=>n.id===id);return n&&n.site};
 
 function handle(typ,d,von){
@@ -176,6 +181,7 @@ function handle(typ,d,von){
     if(hiders.length&&hiders.every(id=>SEC.hide[id]))return startSeek();
     return publish();
   }
+  if(typ==='unhide'){if(S.phase==='hide'&&SEC.hide[von]){delete SEC.hide[von];publish();}return;}
   if(typ==='search'){
     if(S.phase!=='seek'||p.team===S.hideTeam||typeof d.obj!=='string')return;
     const c=S.clues.find(c=>c.nr===d.nr&&c.st==='open');if(!c)return;
@@ -185,10 +191,11 @@ function handle(typ,d,von){
       k.st='found';k.by=p.nick;const pts=4-k.stage;S.score[seek]+=pts;
       say(`${p.nick} enttarnt Versteck ${k.nr}: ${STRUCT[SEC.c[k.nr].struct].name} im Ort „${SITE[SEC.c[k.nr].site].name}“ (+${pts}).`);
       fb(von,k===c?'Gefunden!':`Das war Versteck ${k.nr}. Gefunden!`);
+      if(k.stage<=2)grant(von);
     }else{
       const site=nativeSite(d.obj);if(!site||S.searched.includes(d.obj))return;
       S.searched.push(d.obj);c.tries.push(site);c.stage++;
-      if(c.stage>3){c.st='escaped';if(!c.misfit)S.score[S.hideTeam]+=3;say(`Versteck ${c.nr} ist entkommen${c.misfit?'':' (+3 für Team '+TEAM[S.hideTeam]+')'}.`);}
+      if(c.stage>3){c.st='escaped';if(!c.misfit){S.score[S.hideTeam]+=3;grant(c.owner);}say(`Versteck ${c.nr} ist entkommen${c.misfit?'':' (+3 für Team '+TEAM[S.hideTeam]+')'}.`);}
       else say(`${p.nick} durchsucht eine Struktur im Ort „${SITE[site].name}“: echt, kein Versteck. Neuer Hinweis zu Versteck ${c.nr}.`);
       fb(von,'Echt, kein Versteck. Die Karte zeigt einen neuen Hinweis.',false);
     }
@@ -205,7 +212,7 @@ function startSeek(){
   S.phase='seek';say(`Team ${TEAM[1-S.hideTeam]} sucht ${owners.length===1?'ein Versteck':owners.length+' Verstecke'}.`);publish();
 }
 function finish(){
-  S.clues.filter(c=>c.st==='open').forEach(c=>{c.st='escaped';if(!c.misfit)S.score[S.hideTeam]+=3});
+  S.clues.filter(c=>c.st==='open').forEach(c=>{c.st='escaped';if(!c.misfit){S.score[S.hideTeam]+=3;grant(c.owner);}});
   S.reveal=S.clues.map(c=>{const h=SEC.c[c.nr],st=STRUCT[h.struct];return {nr:c.nr,k:h.k,nick:nickOf(c.owner),struct:st.name,site:SITE[h.site].name,area:AREA[SITE[h.site].area].name,fit:!c.misfit,where:st.sites.map(s=>SITE[s].name),st:c.st,by:c.by,riddle:st.riddle}});
   S.phase='end';say('Runde vorbei.');publish();
 }
@@ -240,8 +247,34 @@ function onStatus(s){status=s;if(s==='verbunden'&&!host)hello();render();}
 function hello(){net.send('hello',{nick:myNick});clearTimeout(helloT);helloT=setTimeout(hello,V&&V.players[me]?8000:2000);}
 function act(typ,d){if(host)handle(typ,d,me);else net.send(typ,d);}
 
+// ---------- Formen ----------
+// Startformen decken viele Orte ab; weitere gibt es als Belohnung. Gespeichert nur für diese Sitzung.
+const START=['ribo80','rubisco','atpsynthase','aquaporin','glykolyse','anthocyan'];
+let form=null;
+function fstore(key){
+  const k='z3f-'+(local?'lokal':raum)+'-'+key;let o=null;try{o=JSON.parse(sessionStorage.getItem(k))}catch(e){}
+  o=o||{forms:START.slice(),claimed:0};o.save=()=>{try{sessionStorage.setItem(k,JSON.stringify({forms:o.forms,claimed:o.claimed}))}catch(e){}};return o;
+}
+const useKey=()=>local?'T'+V.hideTeam:me;
+const myForms=()=>free?D.structs.map(x=>x.id):fstore(useKey()).forms;
+const pendingKeys=()=>!V||free?[]:(local?['T0','T1']:[me]).filter(k=>(V.rw?.[k]||0)>fstore(k).claimed);
+function setForm(f){form=f;Welt.setForm(f);hud();}
+function openForms(){
+  sheet('Form wählen','In dieser Form schwebst du herum und versteckst dich. Welche Struktur passt zu deinem Ort?',
+    [{t:(form?'':'✓ ')+'Nanoroboter',s:'keine Tarnung',go:()=>{setForm(null);closeSheet();}}].concat(myForms().map(id=>({t:(form===id?'✓ ':'')+STRUCT[id].name,go:()=>{setForm(id);closeSheet();}}))));
+}
+function openUnlock(){
+  const key=pendingKeys()[0];if(!key)return;const st=fstore(key);
+  const opts=shuffle(D.structs.filter(x=>!st.forms.includes(x.id))).slice(0,3);
+  if(!opts.length){st.claimed=V.rw[key];st.save();return toast('Du hast schon alle Formen.');}
+  sheet(local?`Team ${TEAM[+key[1]]}: neue Form`:'Neue Form freischalten','Wähle eine von drei Strukturen. Sie steht dir ab jetzt zum Verstecken zur Verfügung.',opts.map(x=>({t:x.name,s:x.riddle,go:()=>{
+    st.forms.push(x.id);st.claimed++;st.save();closeSheet();toast('Neue Form: '+x.name);render();
+  }})));
+}
+function leaveHide(){myHide=null;act('unhide',{});Welt.freeze(false);Welt.showAvatar(true);render();}
+
 // ---------- Ansicht ----------
-let selNr=0,myHide=null,lastFb=0,lastPhase='',sheetFor=null,sel=null,worldKey='';
+let lastPend='',selNr=0,myHide=null,lastFb=0,lastPhase='',sheetFor=null,sel=null,worldKey='';
 function role(){
   if(free)return 'free';
   if(local)return V.phase==='hide'?'hider':V.phase==='seek'?'seeker':'host';
@@ -305,25 +338,35 @@ function syncWorld(){
   const blind=ph==='hide'&&r==='seeker';
   $('blind').hidden=!blind;if(blind)$('blind').textContent=`Augen zu! Team ${TEAM[V.hideTeam]} versteckt sich gerade.`;
   Welt.controls(!blind&&r!=='wait');
+  const hiding=ph==='hide'&&r==='hider';
+  Welt.setForm(hiding||ph==='lobby'||ph==='end'?form:null);
+  Welt.showAvatar(!(host&&!local)&&!(hiding&&myHide&&!local));
+  Welt.freeze(hiding&&!!myHide&&!local);
 }
 function hud(){
   const m=mode();let h='',a='';
   if(sel)h+=`<div><b>${esc(sel.name)}</b> · ${esc(sel.siteName)}</div>`;
   if(m==='hide'){
     const n=Welt.nearest();
-    if(n&&n.d<HIDE_RANGE){h+=`<div>Hier: <b>${esc(SITE[n.site].name)}</b> (${esc(AREA[SITE[n.site].area].name)})</div>`;a=`<button id="aHide">Hier verstecken</button>`;}
-    else h+=`<div>Schwebe zu einem Ort, an dem du dich verstecken willst.</div>`;
+    if(myHide&&!local){h+=`<div>Versteckt als <b>${esc(STRUCT[myHide.struct].name)}</b></div>`;a=`<button class="sec" id="aLeave">Versteck verlassen</button>`;}
+    else{
+      if(n&&n.d<HIDE_RANGE){h+=`<div>Hier: <b>${esc(SITE[n.site].name)}</b> (${esc(AREA[SITE[n.site].area].name)})</div>`;a=`<button id="aHide">${form?'Hier verstecken als '+esc(STRUCT[form].name):'Hier verstecken'}</button>`;}
+      else h+=`<div>Schwebe zu einem Ort, an dem du dich verstecken willst.</div>`;
+      a+=`<button class="sec" id="aForm">Form: ${form?esc(STRUCT[form].name):'Nanoroboter'}</button>`;
+    }
   }
   if(m==='seek'){
     const c=V.clues.find(c=>c.nr===selNr&&c.st==='open');
     if(sel&&c){const done=sel.id[0]==='n'&&V.searched.includes(sel.id);a=done?'':`<button id="aSearch">Durchsuchen (Versteck ${c.nr})</button>`;if(done)h+='<div>Schon durchsucht: echt.</div>';}
   }
+  if(m==='look'&&!host&&(free||V.phase==='lobby'||V.phase==='end'))a+=`<button class="sec" id="aForm">Form: ${form?esc(STRUCT[form].name):'Nanoroboter'}</button>`;
+  const pk=pendingKeys();if(pk.length&&!(V&&V.phase==='hide'&&role()==='seeker'))a+=`<button id="aUnlock">Neue Form wählen</button>`;
   if(sel)a+=`<button class="sec" id="aDesel">Auswahl aufheben</button>`;
   if(host&&!local&&V&&V.phase!=='lobby')a+=`<button class="sec" id="aOrbit">Rundflug</button>`;
   $('hud').innerHTML=h;$('actbar').innerHTML=a;
 }
 function render(){
-  if(free){$('panel').innerHTML=`<h3>Frei herumschweben</h3><p>Hier kannst du die Steuerung üben und die Zelle erkunden. Tippe Strukturen an, um zu sehen, was sie sind und wo du bist.</p><p class="muted">Im Spiel ist Antippen gratis, erst „Durchsuchen“ zählt als Suchversuch.</p><button class="go" id="bBack">Zurück zum Start</button>`;hud();return;}
+  if(free){$('panel').innerHTML=`<h3>Frei herumschweben</h3><p>Hier kannst du die Steuerung üben und die Zelle erkunden. Tippe Strukturen an, um zu sehen, was sie sind und wo du bist.</p><p class="muted">Im Spiel ist Antippen gratis, erst „Durchsuchen“ zählt als Suchversuch. Mit „Form“ probierst du hier alle Tarnungen aus, im Spiel hast du zuerst sechs.</p><button class="go" id="bBack">Zurück zum Start</button>`;hud();return;}
   if(!V){$('panel').innerHTML=`<p>${status==='fehler'?'Keine Verbindung zum Server.':'Verbinde mit Raum '+raum+' …'}</p>`;return;}
   if(local)me=localMe()||me;
   const r=role(),ph=V.phase;
@@ -336,9 +379,9 @@ function render(){
   }
   else if(ph==='hide'){
     const hid=Object.keys(V.players).filter(id=>V.players[id].team===V.hideTeam),done=hid.filter(id=>V.players[id].hidden||(local&&SEC.hide[id]));
-    if(local)h+=`<h3>Team ${TEAM[1-V.hideTeam]} schaut weg!</h3><p>Team ${TEAM[V.hideTeam]} versteckt Versteck ${done.length+1} von ${hid.length}. Schwebe zu einem Ort und tippe auf „Hier verstecken“.</p>`;
+    if(local)h+=`<h3>Team ${TEAM[1-V.hideTeam]} schaut weg!</h3><p>Team ${TEAM[V.hideTeam]} versteckt Versteck ${done.length+1} von ${hid.length}. Form wählen, zu einem passenden Ort schweben, „Hier verstecken“.</p>`;
     else if(r==='host')h+=`<h3>Team ${TEAM[V.hideTeam]} versteckt sich</h3><p>${done.length} von ${hid.length} versteckt.</p>${teamsHtml(true)}<button class="go" id="bSeek" ${done.length?'':'disabled'}>Suche jetzt starten</button>`;
-    else if(r==='hider')h+=myHide?`<h3>Du bist versteckt</h3><p>als <b>${esc(STRUCT[myHide.struct].name)}</b> im Ort „${esc(SITE[myHide.site].name)}“.</p><p class="muted">Bis die Suche beginnt, kannst du noch umziehen.</p>`:`<h3>Versteck dich!</h3><p>Schwebe zu einem Ort in einem Organell. Sobald „Hier verstecken“ erscheint, wählst du eine Tarnung, die dort wirklich vorkommt.</p><p class="muted">Tipp: Wo es viele gleiche Strukturen gibt, fällst du weniger auf.</p>`;
+    else if(r==='hider')h+=myHide?`<h3>Du bist versteckt</h3><p>als <b>${esc(STRUCT[myHide.struct].name)}</b> im Ort „${esc(SITE[myHide.site].name)}“.</p><p class="muted">Bis die Suche beginnt, kannst du noch umziehen.</p>`:`<h3>Versteck dich!</h3><p>Wähle mit „Form“ eine Struktur und schwebe zu einem Ort, an dem es sie wirklich gibt. Dort tippst du auf „Hier verstecken“.</p><p class="muted">Tipp: Wo es viele gleiche Strukturen gibt, fällst du weniger auf.</p>`;
     else h+=`<h3>Augen zu!</h3><p>Team ${TEAM[V.hideTeam]} versteckt sich gerade.</p><p class="muted">${done.length} von ${hid.length} versteckt.</p>`;
   }
   else if(ph==='seek'){
@@ -362,6 +405,7 @@ function render(){
   lastPhase=ph;
   syncWorld();hud();
   const f=V.fb[me];if(f&&f.n>lastFb){lastFb=f.n;toast(f.txt,f.ok);}
+  if(local){const k=pendingKeys().join();if(k&&k!==lastPend)toast('Neue Form freigeschaltet! Tippe auf „Neue Form wählen“.');lastPend=k;}
   $('qrBtn').hidden=!(host&&!local&&ph!=='lobby');
 }
 function teamSize2(t){return Object.values(V.players).filter(p=>p.team===t).length}
@@ -372,19 +416,16 @@ function toast(t,ok=true){const e=$('toast');e.textContent=t;e.className='toast'
 function closeSheet(){$('sheet').hidden=true;sheetFor=null;}
 function sheet(title,text,btns){
   $('shT').textContent=title;$('shP').textContent=text;
-  $('shB').innerHTML=btns.map((b,i)=>`<button data-i="${i}">${esc(b.t)}</button>`).join('');
+  $('shB').innerHTML=btns.map((b,i)=>`<button data-i="${i}">${esc(b.t)}${b.s?`<small>${esc(b.s)}</small>`:''}</button>`).join('');
   sheetFor=btns;$('sheet').hidden=false;
 }
 function hideHere(){
   const n=Welt.nearest();if(!n||n.d>=HIDE_RANGE)return;
-  const sid=n.site,s=SITE[sid],all=D.structs,pos=Welt.pos();
-  const fit=shuffle(all.filter(x=>x.sites.includes(sid))).slice(0,3);
-  const near=shuffle(all.filter(x=>!x.sites.includes(sid)&&x.sites.some(z=>SITE[z].area===s.area))).slice(0,2);
-  const rest=shuffle(all.filter(x=>!x.sites.includes(sid)&&!near.includes(x))).slice(0,6-fit.length-near.length);
-  sheet(`Tarnung im Ort „${s.name}“`,'Wähle eine Struktur, die es hier wirklich gibt. Du wirst genau hier zu dieser Struktur.',shuffle([...fit,...near,...rest]).map(x=>({t:x.name,go:()=>{
-    if(local)toast(`Versteck ${Object.values(SEC.hide).length+1} sitzt.`);else myHide={site:sid,struct:x.id,pos};
-    act('hide',{site:sid,struct:x.id,pos});closeSheet();
-  }})));
+  if(!form){toast('Wähle zuerst eine Form, in die du dich verwandelst.',false);return openForms();}
+  const sid=n.site,pos=Welt.pos();
+  if(local)toast(`Versteck ${Object.values(SEC.hide).length+1} sitzt.`);
+  else{myHide={site:sid,struct:form,pos};Welt.freeze(true);Welt.showAvatar(false);}
+  act('hide',{site:sid,struct:form,pos});
 }
 
 // ---------- Start ----------
@@ -427,6 +468,9 @@ $('panel').addEventListener('click',e=>{
 $('actbar').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='aHide')return hideHere();
+  if(b.id==='aForm')return openForms();
+  if(b.id==='aUnlock')return openUnlock();
+  if(b.id==='aLeave')return leaveHide();
   if(b.id==='aSearch'&&sel){act('search',{nr:selNr,obj:sel.id});Welt.deselect();return;}
   if(b.id==='aDesel')return Welt.deselect();
   if(b.id==='aOrbit')return Welt.orbit(true);

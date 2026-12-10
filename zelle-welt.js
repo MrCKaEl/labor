@@ -194,6 +194,22 @@
   // ---------- Steuerung ----------
   const ctl = { yaw: Math.PI, pitch: 0, mv: V(0, 0, 0), keys: {}, on: true, orbit: false, orbitT: 0, look: null, joy: null };
   const SPAWN = V(-8, 2, -30);
+  // Spielfigur: Position P, Kamera schwebt dahinter (Third Person)
+  const P = SPAWN.clone(), BACK = V(0, 1.3, 5.2);
+  let avatar = null, avatarForm = 'x', avatarOn = true, frozen = false;
+  function botMesh() {
+    const g = new T.Group(), w = new T.MeshLambertMaterial({ color: 0xf2f7f4 }), c = new T.MeshBasicMaterial({ color: 0x40e0ff });
+    g.add(new T.Mesh(new T.SphereGeometry(.55, 12, 8), w));
+    const r = new T.Mesh(new T.TorusGeometry(.8, .08, 4, 18), new T.MeshLambertMaterial({ color: 0xc6f06b })); r.rotation.x = Math.PI / 2; g.add(r);
+    const e = new T.Mesh(new T.BoxGeometry(.5, .16, .1), c); e.position.set(0, .12, -.52); g.add(e);
+    [-1, 1].forEach(s => { const f = new T.Mesh(new T.ConeGeometry(.12, .5, 5), w); f.position.set(s * .5, -.45, .1); f.rotation.z = s * .5; g.add(f); });
+    return g;
+  }
+  function setAvatar(form) {
+    if (form === avatarForm && avatar) return; avatarForm = form;
+    if (avatar) scene.remove(avatar);
+    avatar = form ? structMesh(form) : botMesh(); avatar.userData.base = avatar.rotation.clone(); scene.add(avatar);
+  }
   const joyEl = document.createElement('div'), knob = document.createElement('div');
   function bounds(p) {
     const inNook = Math.abs(p.y) < NOOK.y - 1 && Math.abs(p.z) < NOOK.z - 1;
@@ -235,7 +251,7 @@
   }
   const ray = new T.Raycaster(), ndc = new T.Vector2();
   function pick(x, y, r) {
-    ndc.set(x / r.width * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = 22;
+    ndc.set(x / r.width * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = 27;
     const hit = ray.intersectObjects(pickables, true)[0];
     let o = hit && hit.object; while (o && !o.userData.id) o = o.parent;
     select(o || null);
@@ -261,10 +277,13 @@
       if (ctl.on) { if (k.KeyW || k.ArrowUp) mz = -1; if (k.KeyS || k.ArrowDown) mz = 1; if (k.KeyA || k.ArrowLeft) mx = -1; if (k.KeyD || k.ArrowRight) mx = 1; if (k.KeyE || k.Space) my = 1; if (k.KeyQ) my = -1; }
       else { mx = mz = 0; }
       if (mx || mz || my) {
-        cam.getWorldDirection(fwd); right.crossVectors(fwd, cam.up).normalize();
-        const sp = 13 * dt; cam.position.addScaledVector(fwd, -mz * sp).addScaledVector(right, mx * sp); cam.position.y += my * sp; bounds(cam.position);
-        API.onMove && API.onMove();
+        if (!frozen) {
+          cam.getWorldDirection(fwd); right.crossVectors(fwd, cam.up).normalize();
+          const sp = 13 * dt; P.addScaledVector(fwd, -mz * sp).addScaledVector(right, mx * sp); P.y += my * sp; bounds(P);
+          API.onMove && API.onMove();
+        }
       }
+      cam.position.copy(P).add(BACK.clone().applyEuler(cam.rotation));
     }
     if (particles && !still) {
       const a = particles.pts.geometry.attributes.position, tmp = V(0, 0, 0);
@@ -272,6 +291,7 @@
       a.needsUpdate = true;
       memTex.offset.x += dt * .05; memTex.offset.y = Math.sin(ts / 4000) * .3;
     }
+    if (avatar) { avatar.visible = avatarOn && !ctl.orbit; avatar.position.copy(P); avatar.rotation.set(avatarForm ? .4 : ctl.pitch * .5, ctl.yaw + (avatarForm ? ts / 3000 : 0), 0, 'YXZ'); }
     renderer.render(scene, cam); requestAnimationFrame(frame);
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -285,7 +305,7 @@
       renderer = new T.WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'low-power' });
       renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); el.appendChild(renderer.domElement);
       scene = new T.Scene(); scene.background = new T.Color(0x0d4a2e); scene.fog = new T.Fog(0x0d4a2e, 40, 150);
-      cam = new T.PerspectiveCamera(70, 1, .1, 400); cam.position.copy(SPAWN);
+      cam = new T.PerspectiveCamera(70, 1, .1, 400); cam.position.copy(SPAWN); setAvatar(null);
       scene.add(new T.HemisphereLight(0xffffff, 0x335533, .85)); const dl = new T.DirectionalLight(0xffffff, .5); dl.position.set(20, 40, 10); scene.add(dl);
       root = new T.Group(); scene.add(root);
       buildWall(); buildMembrane(); buildNucleus(); buildER(); buildGolgi();
@@ -310,14 +330,15 @@
       if (how === 'found' && !m.userData.ring) { const r = new T.Mesh(new T.TorusGeometry(1.4, .12, 4, 16), new T.MeshBasicMaterial({ color: 0xffffff })); m.add(r); m.userData.ring = r; }
     },
     clearMarks() { natives.forEach(n => this.mark(n.id, null)); },
-    nearest() { const p = cam.position; let best = null; for (const s of slots) { const d = s.pos.distanceTo(p); if (!best || d < best.d) best = { site: s.site, d }; } return best; },
-    pos() { return [+cam.position.x.toFixed(2), +cam.position.y.toFixed(2), +cam.position.z.toFixed(2)]; },
+    nearest() { const p = P; let best = null; for (const s of slots) { const d = s.pos.distanceTo(p); if (!best || d < best.d) best = { site: s.site, d }; } return best; },
+    pos() { return [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2)]; },
+    setForm(f) { setAvatar(f || null); }, showAvatar(on) { avatarOn = on; }, freeze(on) { frozen = on; },
     controls(on) { ctl.on = on; if (!on) { ctl.mv.set(0, 0, 0); joyEl.hidden = true; ctl.joy = ctl.look = null; } },
-    orbit(on) { ctl.orbit = on; if (!on) { cam.position.copy(SPAWN); ctl.yaw = Math.PI; ctl.pitch = 0; } },
-    spawn() { cam.position.copy(SPAWN); ctl.yaw = Math.PI; ctl.pitch = 0; ctl.orbit = false; },
+    orbit(on) { ctl.orbit = on; if (!on) { P.copy(SPAWN); ctl.yaw = Math.PI; ctl.pitch = 0; } },
+    spawn() { P.copy(SPAWN); frozen = false; ctl.yaw = Math.PI; ctl.pitch = 0; ctl.orbit = false; },
     deselect() { select(null); },
-    teleport(p, yaw = ctl.yaw, pitch = 0) { cam.position.set(...p); ctl.yaw = yaw; ctl.pitch = pitch; ctl.orbit = false; },
-    camPos: () => cam.position,
+    teleport(p, yaw = ctl.yaw, pitch = 0) { P.set(...p); ctl.yaw = yaw; ctl.pitch = pitch; ctl.orbit = false; },
+    camPos: () => P,
     resize
   };
   window.Welt = API;
