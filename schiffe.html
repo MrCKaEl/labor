@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Schiffe versenken</title>
+<link rel="stylesheet" href="fonts/rubik.css">
+<link rel="stylesheet" href="spiel.css">
+<style>
+/* Schiffe versenken: gegen den Computer oder über zwei iPads (Raum per QR-Code). Online geht nur jeder Schuss
+   und sein Ergebnis über das Netz; die eigene Flotte bleibt auf dem eigenen Gerät, bis die Runde vorbei ist. */
+.game{overflow:auto;justify-content:flex-start}
+.start{display:flex;flex-direction:column;gap:14px;align-items:center;max-width:440px;width:100%;margin:auto}
+.start h2{margin:0;font-size:26px;font-weight:800;text-align:center}
+.start p{margin:0;text-align:center;color:var(--muted)}
+.big{font-size:20px;padding:16px 22px;background:#fff;color:var(--deep);font-weight:700;width:100%}
+.row2{display:flex;gap:10px;width:100%}.row2>button{flex:1}
+.join{display:flex;gap:8px;width:100%}
+.join input{flex:1;font:700 26px Rubik,system-ui,sans-serif;letter-spacing:.25em;text-transform:uppercase;text-align:center;border:0;border-radius:10px;padding:8px;min-height:52px;background:var(--deep);color:#fff}
+.join input:focus{outline:3px solid var(--lime)}
+.sep{width:100%;height:1px;background:rgba(169,199,181,.25);margin:6px 0}
+.note{background:#5a3b00;color:#ffe2a8;border-radius:10px;padding:8px 12px;font-size:14px;text-align:center;max-width:520px}
+.qr{background:#fff;border-radius:14px;padding:10px;width:min(62vw,250px);margin:0 auto 12px}
+.qr svg{display:block;width:100%;height:auto}
+.code{font-size:44px;font-weight:800;letter-spacing:.18em;margin:0 0 6px}
+.state{font-size:13px;color:var(--muted);text-align:center}
+.pill.off{opacity:.5}
+
+.arena{display:flex;flex-wrap:wrap;gap:14px 26px;justify-content:center;align-items:flex-start;width:100%}
+.side{display:flex;flex-direction:column;align-items:center;gap:6px}
+.side h3{margin:0;font-size:15px;font-weight:500;color:var(--muted)}
+.bd{--w:min(92vw,calc(100svh - 310px),600px);width:var(--w);display:grid;grid-template-columns:repeat(11,1fr);gap:2px;touch-action:manipulation}
+.small .bd{--w:min(92vw,calc((100svh - 310px)*.55),290px)}
+@media (orientation:portrait){.duo .big-side .bd{--w:min(92vw,calc((100svh - 300px)*.66),600px)}.duo .small .bd{--w:min(60vw,calc((100svh - 300px)*.3),290px)}}
+.bd>i{display:flex;align-items:center;justify-content:center;font:500 calc(var(--w)/26) Rubik,system-ui,sans-serif;color:var(--muted);font-style:normal;aspect-ratio:1}
+.c{aspect-ratio:1;background:#0f4b32;border-radius:3px;position:relative}
+.tap .c{cursor:pointer}
+.tap .c:not(.mi):not(.hi):not(.sk):hover{background:#176343}
+.c::after{content:'';position:absolute;border-radius:50%}
+.c.sh{background:var(--ship,#fff);border-radius:0}
+.c.sh.s0{border-radius:45% 0 0 45%}.c.sh.s1{border-radius:0 45% 45% 0}.c.sh.s0.s1{border-radius:45%}
+.c.sh.v.s0{border-radius:45% 45% 0 0}.c.sh.v.s1{border-radius:0 0 45% 45%}
+.c.mi::after{inset:38%;background:#7fa893}
+.c.ex::after{inset:44%;background:#3d6f57}
+.c.hi::after{inset:20%;background:var(--red);box-shadow:0 0 0 2px rgba(255,122,89,.35)}
+.c.sk{opacity:.75}
+.c.sk::after{inset:24%;background:var(--red)}
+.c.pd::after{inset:30%;background:var(--lime);animation:p .5s ease-in-out infinite alternate}
+.c.ls{outline:2px solid var(--lime);outline-offset:1px;z-index:1}
+.c.bad{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+@media(prefers-reduced-motion:reduce){.c.pd::after,.c.bad{animation:none}}
+.fleetinfo{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.fleetinfo b{display:block;height:9px;border-radius:5px;background:var(--ship,#fff)}
+.fleetinfo b.gone{opacity:.25}
+.tray{display:flex;flex-direction:column;gap:10px;align-items:stretch;min-width:220px}
+.ships{display:flex;flex-direction:column;gap:8px}
+.ships button{display:flex;align-items:center;gap:10px;text-align:left;border:2px solid transparent}
+.ships button.sel{border-color:var(--lime);background:rgba(198,240,107,.12)}
+.ships button.done{opacity:.45}
+.ships button span{display:inline-flex;gap:3px}
+.ships button span em{display:block;width:16px;height:16px;border-radius:4px;background:var(--ship,#fff)}
+.go{background:#fff;color:var(--deep);font-weight:700}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ Labor</a><h1>Schiffe versenken</h1><div class="btns"><button id="rules">Regeln</button><button id="share" hidden>Code</button><button id="neu" hidden>Neu</button></div></div>
+<div class="game">
+  <div class="note" id="test" hidden>Testmodus ohne Server: Verbindung klappt nur zwischen zwei Tabs in diesem Browser.</div>
+
+  <div class="start" id="start">
+    <h2>Gegen den Computer</h2>
+    <div class="row2"><button class="big" data-lvl="0">Leicht</button><button class="big" data-lvl="1">Schwer</button></div>
+    <button id="weiter" hidden>Letztes Spiel fortsetzen</button>
+    <div class="sep"></div>
+    <h2>Gegen ein zweites iPad</h2>
+    <button class="big" id="create">Neues Spiel eröffnen</button>
+    <p>oder den Code vom anderen iPad eingeben</p>
+    <form class="join" id="joinForm"><input id="joinCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Spielcode"><button>Beitreten</button></form>
+  </div>
+
+  <div id="play" hidden>
+    <div class="bar"><div class="pill" id="s0"><span id="n0">Weiß</span><b id="w0">0</b></div><div class="pill" id="s1"><span id="n1">Grün</span><b id="w1">0</b></div></div>
+    <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="arena" id="arena">
+      <div class="side big-side" id="foeSide"><h3 id="foeT">Gegnerisches Meer</h3><div class="bd tap" id="foe" role="grid" aria-label="Gegnerisches Meer"></div><div class="fleetinfo" id="foeInfo"></div></div>
+      <div class="side" id="meSide"><h3>Deine Flotte</h3><div class="bd" id="mine" role="grid" aria-label="Deine Flotte"></div><div class="fleetinfo" id="meInfo"></div></div>
+      <div class="tray" id="tray">
+        <div class="ships" id="ships"></div>
+        <button id="turn">Drehen ↔</button>
+        <button id="rand">Zufällig aufstellen</button>
+        <button class="go" id="ready" disabled>Fertig</button>
+      </div>
+    </div>
+    <div class="bar"><button class="go" id="again2" hidden>Noch eine Runde</button></div>
+    <div class="state" id="conn"></div>
+  </div>
+</div>
+
+<div class="over" id="help" hidden><div><h2>So geht Schiffe versenken</h2><ul>
+  <li>Stellt eure Flotte auf: 5 Schiffe mit 5, 4, 3, 3 und 2 Feldern, waagerecht oder senkrecht. Schiffe dürfen sich nicht berühren, auch nicht über Eck.</li>
+  <li>Schiff antippen, dann ein Feld im eigenen Meer. „Drehen“ wechselt die Richtung, ein platziertes Schiff nimmst du durch Antippen wieder auf.</li>
+  <li>Danach schießt ihr abwechselnd auf das gegnerische Meer. Ein grauer Punkt ist Wasser, ein roter Punkt ein Treffer.</li>
+  <li>Wer trifft, darf gleich noch einmal schießen. Sind alle Felder eines Schiffs getroffen, ist es versenkt.</li>
+  <li>Wer zuerst die ganze gegnerische Flotte versenkt, gewinnt.</li>
+  <li>Zu zweit: Ein iPad eröffnet und zeigt einen QR-Code, das zweite scannt ihn. Jeder sieht nur die eigene Flotte.</li>
+</ul><button id="close">Los geht's</button></div></div>
+<div class="over" id="wait" hidden><div><h2>Warte auf Mitspieler</h2><p>Mit der Kamera des zweiten iPads scannen</p><div class="qr" id="qr"></div><div class="code" id="code"></div><p class="state">oder diesen Code unter „Schiffe versenken“ eingeben</p><button id="waitClose" hidden>Schließen</button></div></div>
+<div class="over" id="over" hidden><div><h2 id="ovT"></h2><p id="ovP"></p><div class="row2"><button id="look">Meere ansehen</button><button class="go" id="again">Noch eine Runde</button></div></div></div>
+<div class="over" id="full" hidden><div><h2>Spiel ist schon voll</h2><p>In diesem Raum spielen bereits zwei iPads. Eröffne ein eigenes Spiel.</p><button id="fullBtn">Neues Spiel</button></div></div>
+
+<script src="spiel.js"></script>
+<script src="supabase-config.js"></script>
+<script src="supabase.js"></script>
+<script src="qrcode.js"></script>
+<script src="netz.js"></script>
+<script>
+{
+  const N=10, FL=[5,4,3,3,2], NAME=['Träger','Kreuzer','Fregatte','Fregatte','Schnellboot'], ART=['den','den','die','die','das'];
+  const FARBE=['Weiß','Grün'], SHIP=['#ffffff','#c6f06b'], ROW='ABCDEFGHIJ';
+  const $=id=>document.getElementById(id);
+  const xy=i=>[i%N,(i/N)|0], ort=i=>ROW[(i/N)|0]+(i%N+1);
+  let G=null, me=0, net=null, raum=null, host=false, peers=[], gast=null, partner=null, status='', helloT=0;
+  let pending=null, pendT=0, cpuT=0, last=-1, lastMine=-1, overSeen=-1;
+
+  // ---------- Regeln und Hilfen ----------
+  function nb8(i){const [x,y]=xy(i),r=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const a=x+dx,b=y+dy;if(a>=0&&b>=0&&a<N&&b<N)r.push(b*N+a);}return r;}
+  function cellsOf(len,i,vert){const [x,y]=xy(i);const sx=vert?x:Math.min(x,N-len),sy=vert?Math.min(y,N-len):y;const r=[];for(let k=0;k<len;k++)r.push(vert?(sy+k)*N+sx:sy*N+sx+k);return r;}
+  function fits(fleet,cells,skip){
+    const busy=new Set();fleet.forEach((s,k)=>{if(s&&k!==skip)s.forEach(c=>{busy.add(c);nb8(c).forEach(n=>busy.add(n));});});
+    return cells.every(c=>!busy.has(c));
+  }
+  function randomFleet(){
+    for(;;){const f=Array(FL.length).fill(null);let ok=true;
+      for(let k=0;k<FL.length&&ok;k++){let t=0;for(;t<300;t++){const c=cellsOf(FL[k],(Math.random()*N*N)|0,Math.random()<.5);if(fits(f,c,-1)){f[k]=c;break;}}if(t===300)ok=false;}
+      if(ok)return f;}
+  }
+  const fresh=(mode,lvl)=>({mode,lvl,round:1,wins:[0,0],fleet:Array(FL.length).fill(null),sel:0,vert:false,ready:[false,false],log:[],foe:null,cpu:null});
+  const starter=()=>(G.round+1)%2;
+  function turn(){let t=starter();for(const e of G.log)if(e.r===0)t=1-t;return t;}
+  const sunkBy=p=>G.log.filter(e=>e.p===p&&e.r===2).length;
+  const winner=()=>sunkBy(0)===FL.length?0:sunkBy(1)===FL.length?1:-1;
+  function phase(){if(!G.ready[me])return'place';if(!G.ready[1-me])return'wait';return winner()>=0?'over':'battle';}
+  const shotBy=(p,i)=>G.log.some(e=>e.p===p&&e.i===i);
+  // Ergebnis eines Schusses von p auf Feld i gegen die Flotte fleet
+  function resolve(fleet,p,i){
+    const s=fleet.find(s=>s.includes(i));if(!s)return{p,i,r:0};
+    const hit=new Set(G.log.filter(e=>e.p===p).map(e=>e.i));hit.add(i);
+    return s.every(c=>hit.has(c))?{p,i,r:2,s}:{p,i,r:1};
+  }
+  function save(){if(!G)return;Spiel.save(G.mode==='cpu'?'sv-cpu':'sv-'+raum+(host?'-h':'-g'),G);}
+
+  // ---------- Computer ----------
+  function aiShot(){
+    const mine=G.log.filter(e=>e.p===1),shot=new Set(mine.map(e=>e.i)),excl=new Set();
+    const sunkCells=new Set();mine.forEach(e=>{if(e.r===2)e.s.forEach(c=>{sunkCells.add(c);nb8(c).forEach(n=>excl.add(n));});});
+    const open=mine.filter(e=>e.r>0&&!sunkCells.has(e.i)).map(e=>e.i);
+    open.forEach(i=>{const [x,y]=xy(i);nb8(i).forEach(n=>{const [a,b]=xy(n);if(a!==x&&b!==y)excl.add(n);});});
+    const ok=i=>i>=0&&i<N*N&&!shot.has(i)&&!excl.has(i);
+    const pick=a=>a[(Math.random()*a.length)|0];
+    if(open.length){
+      let c=[];
+      if(open.length>1){open.sort((a,b)=>a-b);const st=open[1]-open[0]===1?1:N,a=open[0]-st,b=open[open.length-1]+st;
+        const line=j=>st===1?((j/N)|0)===((open[0]/N)|0):true;[a,b].forEach(j=>{if(ok(j)&&line(j))c.push(j);});}
+      else{const i=open[0],[x,y]=xy(i);[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{const a=x+dx,b=y+dy;if(a>=0&&b>=0&&a<N&&b<N&&ok(b*N+a))c.push(b*N+a);});}
+      if(c.length)return pick(c);
+    }
+    const free=[];for(let i=0;i<N*N;i++)if(ok(i))free.push(i);
+    if(G.lvl===0)return pick(free);
+    // schwer: Feld, auf dem die übrigen Schiffe am häufigsten liegen könnten
+    const left=FL.slice();mine.forEach(e=>{if(e.r===2){const k=left.indexOf(e.s.length);if(k>=0)left.splice(k,1);}});
+    const score=Array(N*N).fill(0);
+    left.forEach(len=>{for(let i=0;i<N*N;i++)for(const v of[false,true]){const [x,y]=xy(i);if((v?y:x)+len>N)continue;const c=cellsOf(len,i,v);if(c.every(ok))c.forEach(j=>score[j]++);}});
+    let best=-1,arr=[];free.forEach(i=>{if(score[i]>best){best=score[i];arr=[i];}else if(score[i]===best)arr.push(i);});
+    return pick(arr.length?arr:free);
+  }
+  function cpuStep(){
+    clearTimeout(cpuT);
+    if(!G||G.mode!=='cpu'||phase()!=='battle'||turn()!==1)return;
+    cpuT=setTimeout(()=>{if(phase()!=='battle'||turn()!==1)return;const i=aiShot();G.log.push(resolve(G.fleet,1,i));lastMine=i;save();draw();cpuStep();},750);
+  }
+
+  // ---------- Netz ----------
+  const send=(t,d)=>{if(net)net.send(t,Object.assign({round:G.round},d));};
+  const gegnerDa=()=>host?!!gast&&peers.includes(gast):!!partner&&peers.includes(partner);
+  function sync(){if(!net||!G)return;send('sync',{log:G.log,ready:G.ready[me],du:G.ready[1-me],wins:G.wins,fleet:winner()>=0?G.fleet:null});}
+  function newRound(r){
+    const w=winner();if(w>=0)G.wins[w]++;
+    Object.assign(G,{round:r,log:[],ready:[false,false],fleet:Array(FL.length).fill(null),sel:0,foe:null,cpu:G.mode==='cpu'?randomFleet():null});
+    pending=null;clearInterval(pendT);last=lastMine=-1;
+  }
+  function onMsg(typ,d,von){
+    if(host){
+      if(typ==='hello'){if(!gast||gast===von||!peers.includes(gast)){gast=von;net.send('willkommen',{gast});sync();draw();}else net.send('voll',{an:von});return;}
+      if(von!==gast)return;
+    }else{
+      if(typ==='voll'&&d.an===net.id){if(!partner){clearInterval(helloT);$('full').hidden=false;}return;}
+      if(typ==='willkommen'){if(d.gast!==net.id){if(!partner){clearInterval(helloT);$('full').hidden=false;}return;}partner=von;clearInterval(helloT);sync();draw();return;}
+      if(von!==partner)return;
+    }
+    if(!d||typeof d.round!=='number')return;
+    if(d.round<G.round){sync();return;}
+    if(d.round>G.round)newRound(d.round);
+    if(d.wins)G.wins=G.wins.map((w,k)=>Math.max(w,d.wins[k]||0));
+    const o=1-me;
+    if(typ==='bereit')G.ready[o]=true;
+    else if(typ==='sync'){
+      if(d.ready)G.ready[o]=true;
+      if(Array.isArray(d.log)&&d.log.length>G.log.length)G.log=d.log;
+      if(d.fleet)G.foe=d.fleet;
+      if(d.log.length<G.log.length||(G.ready[me]&&!d.du)||(winner()>=0&&!d.fleet&&G.fleet[0]&&!d.gotFleet))send('sync',{log:G.log,ready:G.ready[me],du:G.ready[o],wins:G.wins,fleet:winner()>=0?G.fleet:null,gotFleet:!!G.foe});
+      if(pending)send('schuss',pending);
+    }
+    else if(typ==='schuss'){
+      if(!G.ready[me])return;
+      if(d.k<G.log.length)send('ergebnis',{k:d.k,e:G.log[d.k]});
+      else if(d.k===G.log.length&&G.ready[o]&&winner()<0&&turn()===o&&!shotBy(o,d.i)){
+        const e=resolve(G.fleet,o,d.i);G.log.push(e);lastMine=d.i;send('ergebnis',{k:d.k,e});
+        if(winner()>=0)sync();
+      }
+    }
+    else if(typ==='ergebnis'){
+      if(d.k===G.log.length){G.log.push(d.e);last=d.e.i;}
+      if(pending&&d.k>=pending.k){pending=null;clearInterval(pendT);}
+      if(winner()>=0)sync();
+    }
+    save();draw();
+  }
+  function onPeers(ids){const neu=ids.some(i=>!peers.includes(i));peers=ids;if(neu&&gegnerDa())sync();draw();}
+  function onStatus(s){
+    status=s;
+    if(s==='verbunden'&&!host){const hi=()=>net.send('hello',{});hi();clearInterval(helloT);helloT=setInterval(hi,2000);}
+    draw();
+  }
+
+  // ---------- Zeichnen ----------
+  function shipClasses(fleet,map){
+    (fleet||[]).forEach(s=>{if(!s)return;const v=s.length>1&&s[1]-s[0]===N;s.forEach((c,k)=>{map[c]=(map[c]||'')+' sh'+(v?' v':'')+(k===0?' s0':'')+(k===s.length-1?' s1':'');});});
+  }
+  function grid(el,cls,col){
+    let h='<i></i>';for(let x=0;x<N;x++)h+=`<i>${x+1}</i>`;
+    for(let y=0;y<N;y++){h+=`<i>${ROW[y]}</i>`;for(let x=0;x<N;x++){const i=y*N+x;h+=`<div class="c${cls[i]||''}" data-i="${i}" role="gridcell" aria-label="${ort(i)}"></div>`;}}
+    el.innerHTML=h;el.style.setProperty('--ship',col);
+  }
+  function info(el,p,col){
+    // p schießt: welche Schiffe der Gegenseite sind versenkt
+    const left=FL.slice();G.log.forEach(e=>{if(e.p===p&&e.r===2){const k=left.indexOf(e.s.length);if(k>=0)left.splice(k,1);}});
+    const rest=left.slice();
+    el.innerHTML=FL.map(len=>{const k=rest.indexOf(len),da=k>=0;if(da)rest.splice(k,1);return`<b class="${da?'':'gone'}" style="width:${len*12}px"></b>`;}).join('');
+    el.style.setProperty('--ship',col);
+  }
+  function draw(){
+    if(!G){$('start').hidden=false;$('play').hidden=true;$('neu').hidden=$('share').hidden=true;$('weiter').hidden=!Spiel.load('sv-cpu');return;}
+    $('start').hidden=true;$('play').hidden=false;
+    const ph=phase(),o=1-me,net_=G.mode==='net',da=!net_||gegnerDa();
+    $('neu').hidden=net_;$('share').hidden=!(net_&&host);
+    $('wait').hidden=!(net_&&host&&!gast)&&$('waitClose').hidden;
+    // eigenes Meer
+    const mc={};shipClasses(G.fleet,mc);
+    G.log.filter(e=>e.p===o).forEach(e=>{mc[e.i]=(mc[e.i]||'')+(e.r?' hi':' mi');});
+    if(lastMine>=0&&ph==='battle')mc[lastMine]=(mc[lastMine]||'')+' ls';
+    grid($('mine'),mc,SHIP[me]);
+    $('mine').classList.toggle('tap',ph==='place');
+    // gegnerisches Meer
+    const fc={};
+    if(ph==='over'&&G.foe)shipClasses(G.foe,fc);
+    G.log.filter(e=>e.p===me).forEach(e=>{if(e.r===2){shipClasses([e.s],fc);e.s.forEach(c=>{fc[c]+=' sk';nb8(c).forEach(n=>{if(!shotBy(me,n))fc[n]=(fc[n]||'')+' ex';});});}});
+    G.log.filter(e=>e.p===me).forEach(e=>{if(e.r===1)fc[e.i]=(fc[e.i]||'')+' hi';else if(e.r===0)fc[e.i]=(fc[e.i]||'')+' mi';});
+    if(pending)fc[pending.i]=(fc[pending.i]||'')+' pd';
+    if(last>=0&&ph==='battle')fc[last]=(fc[last]||'')+' ls';
+    grid($('foe'),fc,SHIP[o]);
+    const myTurn=ph==='battle'&&turn()===me&&!pending&&da;
+    $('foe').classList.toggle('tap',myTurn);
+    $('foeT').textContent=G.mode==='cpu'?'Meer des Computers':'Meer von '+FARBE[o];
+    info($('foeInfo'),me,SHIP[o]);info($('meInfo'),o,SHIP[me]);
+    // Aufbau
+    const placing=ph==='place';
+    $('tray').hidden=!placing;$('foeSide').hidden=placing||ph==='wait';
+    $('meSide').classList.toggle('small',!placing&&ph!=='wait');
+    $('arena').classList.toggle('duo',!placing&&ph!=='wait');
+    if(placing){
+      $('ships').innerHTML=FL.map((len,k)=>`<button data-k="${k}" class="${G.sel===k?'sel':''} ${G.fleet[k]?'done':''}"><span>${'<em></em>'.repeat(len)}</span>${NAME[k]}</button>`).join('');
+      $('ships').style.setProperty('--ship',SHIP[me]);
+      $('turn').textContent=G.vert?'Drehen ↕':'Drehen ↔';
+      $('ready').disabled=!G.fleet.every(Boolean);
+    }
+    // Kopf
+    const w=winner();
+    for(let p=0;p<2;p++){
+      $('n'+p).textContent=G.mode==='cpu'?(p===0?'Du':'Computer'):(p===me?'Du · ':'')+FARBE[p];
+      $('w'+p).textContent=G.wins[p]+(w===p?1:0);
+      $('s'+p).classList.toggle('cur',ph==='battle'&&turn()===p);
+      $('s'+p).classList.toggle('off',net_&&p!==me&&!da);
+    }
+    const wer=p=>G.mode==='cpu'?(p===me?'Du':'Der Computer'):p===me?'Du':FARBE[p];
+    let m='';
+    if(placing)m=G.sel!=null&&!G.fleet[G.sel]?`Tippe ins eigene Meer, um ${ART[G.sel]} ${NAME[G.sel]} zu setzen.`:G.fleet.every(Boolean)?'Alles aufgestellt? Dann „Fertig“.':'Wähle ein Schiff.';
+    else if(ph==='wait')m=net_&&!da?'Warte auf das andere iPad …':`Warte, bis ${FARBE[o]} die Flotte aufgestellt hat …`;
+    else if(ph==='battle'){
+      const e=G.log[G.log.length-1],r=e?(e.r===0?'Wasser. ':e.r===1?'Treffer! ':'Versenkt! '):'';
+      const vor=e?`${wer(e.p)} schießt auf ${ort(e.i)}: ${r}`:'';
+      m=vor+(turn()===me?(pending?'Schuss unterwegs …':'Du bist dran.'):`${wer(o)} ist dran …`);
+      if(!da)m='Mitspieler nicht verbunden. Warte …';
+    }else m=w===me?'Du hast die ganze Flotte versenkt!':`${wer(w)} hat deine Flotte versenkt.`;
+    $('msg').textContent=m;
+    $('again2').hidden=ph!=='over';
+    if(ph==='over'&&overSeen!==G.round){overSeen=G.round;$('over').hidden=false;
+      $('ovT').textContent=w===me?'Du gewinnst!':G.mode==='cpu'?'Der Computer gewinnt':FARBE[w]+' gewinnt';
+      $('ovP').textContent=G.mode==='cpu'?`Stand: Du ${G.wins[0]+(w===0)}, Computer ${G.wins[1]+(w===1)}.`:`Stand: Weiß ${G.wins[0]+(w===0)}, Grün ${G.wins[1]+(w===1)}.`;}
+    if(ph!=='over')$('over').hidden=true;
+    $('conn').textContent=!net_?'':status==='fehler'?'Verbindung gestört. Seite neu laden.':!host&&!partner?'Verbinde mit dem anderen iPad …':`Raum ${raum} · Du spielst ${FARBE[me]} · ${da?'Mitspieler verbunden':'Mitspieler nicht verbunden'}`;
+  }
+
+  // ---------- Eingaben ----------
+  $('mine').addEventListener('click',e=>{
+    const t=e.target.closest('[data-i]');if(!t||!G||phase()!=='place')return;
+    const i=+t.dataset.i,k=G.fleet.findIndex(s=>s&&s.includes(i));
+    if(k>=0){G.sel=k;G.vert=G.fleet[k].length>1&&G.fleet[k][1]-G.fleet[k][0]===N;G.fleet[k]=null;save();draw();return;}
+    if(G.sel==null||G.fleet[G.sel])return;
+    const c=cellsOf(FL[G.sel],i,G.vert);
+    if(!fits(G.fleet,c,G.sel)){t.classList.add('bad');$('msg').textContent='Zu nah an einem anderen Schiff. Schiffe dürfen sich nicht berühren.';return;}
+    G.fleet[G.sel]=c;const nx=G.fleet.findIndex(s=>!s);G.sel=nx>=0?nx:null;save();draw();
+  });
+  $('ships').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=+b.dataset.k;if(G.fleet[k])G.fleet[k]=null;G.sel=k;save();draw();});
+  $('turn').onclick=()=>{G.vert=!G.vert;save();draw();};
+  $('rand').onclick=()=>{G.fleet=randomFleet();G.sel=null;save();draw();};
+  $('ready').onclick=()=>{
+    if(!G.fleet.every(Boolean))return;
+    G.ready[me]=true;
+    if(G.mode==='cpu'){if(!G.cpu)G.cpu=randomFleet();G.ready[1]=true;}
+    else send('bereit',{});
+    save();draw();cpuStep();
+  };
+  $('foe').addEventListener('click',e=>{
+    const t=e.target.closest('[data-i]');if(!t||!G||phase()!=='battle'||turn()!==me||pending)return;
+    const i=+t.dataset.i;if(shotBy(me,i))return;
+    if(G.mode==='cpu'){G.log.push(resolve(G.cpu,0,i));last=i;if(winner()>=0)G.foe=G.cpu;save();draw();cpuStep();return;}
+    if(!gegnerDa())return;
+    pending={k:G.log.length,i};send('schuss',pending);clearInterval(pendT);pendT=setInterval(()=>{if(pending)send('schuss',pending);},1500);draw();
+  });
+  function nochmal(){
+    $('over').hidden=true;
+    newRound(G.round+1);if(G.mode==='net')send('runde',{wins:G.wins});save();draw();
+  }
+  $('again').onclick=nochmal;$('again2').onclick=nochmal;
+  $('look').onclick=()=>{$('over').hidden=true;};
+
+  function startCpu(lvl,alt){
+    G=alt||fresh('cpu',lvl);if(!G.cpu)G.cpu=randomFleet();me=0;
+    if(G.ready[0]&&winner()>=0)G.foe=G.cpu;
+    overSeen=winner()>=0?G.round:-1;save();draw();cpuStep();
+  }
+  document.querySelectorAll('[data-lvl]').forEach(b=>b.onclick=()=>startCpu(+b.dataset.lvl));
+  $('weiter').onclick=()=>{const a=Spiel.load('sv-cpu');if(a&&a.fleet)startCpu(a.lvl,a);};
+  Spiel.reset($('neu'),()=>G&&G.log.length>0&&winner()<0,()=>{clearTimeout(cpuT);G=null;try{localStorage.removeItem('spielzeit-sv-cpu')}catch(e){};draw();});
+
+  function startNet(code,istHost){
+    raum=Netz.sauber(code);if(raum.length<4)return;
+    host=istHost||sessionStorage.getItem('sv-rolle-'+raum)==='host';me=host?0:1;
+    if(host)sessionStorage.setItem('sv-rolle-'+raum,'host');
+    const alt=Spiel.load('sv-'+raum+(host?'-h':'-g'));
+    G=alt&&alt.mode==='net'?alt:fresh('net',0);
+    overSeen=winner()>=0?G.round:-1;
+    history.replaceState(null,'','?raum='+raum);
+    if(host){$('qr').innerHTML=Netz.qr(location.href.split(/[?#]/)[0]+'?raum='+raum);$('code').textContent=raum;}
+    net=Netz.join('schiffe',raum,{onMsg,onPeers,onStatus});
+    save();draw();
+  }
+  $('create').onclick=()=>startNet(Netz.code(),true);
+  $('joinForm').onsubmit=e=>{e.preventDefault();startNet($('joinCode').value,false);};
+  $('share').onclick=()=>{$('waitClose').hidden=false;$('wait').hidden=false;};
+  $('waitClose').onclick=()=>{$('waitClose').hidden=true;$('wait').hidden=true;draw();};
+  $('fullBtn').onclick=()=>{location.href=location.pathname;};
+  $('test').hidden=Netz.online;
+  Spiel.rules();
+  const q=new URLSearchParams(location.search).get('raum');
+  if(q)startNet(q,false);else draw();
+}
+</script>
+</body>
+</html>
