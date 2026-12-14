@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Spielzeit Vertretungsstunde (Labor)</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="fonts/rubik.css">
+<style>
+/* VOICE Spiele für Schülerinnen und Schüler, fröhlich, aber aufgeräumt
+   IDEA ein Spieleregal: jedes Spiel ist eine Schachtel mit gezeichnetem Deckel, nach Regalbrettern sortiert
+   PICTURE Mühle als große Schachtel oben, darunter je Brett die Schachteln
+   COLOUR Werder-Grün als Grund, Weiß, dunkles Tannengrün, Limette als Akzent
+   TYPE Rubik 800 + Rubik
+   LAYOUT Titel, Mühle groß, dann Regalbretter: zu zweit, allein, Gruppe; Phone: alles untereinander */
+:root{--bg:#f3f7f4;--ink:#0b2a1c;--muted:#4a6457;--green:#1d9053;--deep:#0b3b26;--lime:#c6f06b;--card:#fff;--edge:#d5e3da}
+@media(prefers-color-scheme:dark){:root{--bg:#08160f;--ink:#eaf4ee;--muted:#9fb8aa;--card:#0f2419;--edge:#1e3a2b}}
+:root[data-theme=light]{--bg:#f3f7f4;--ink:#0b2a1c;--muted:#4a6457;--card:#fff;--edge:#d5e3da}
+:root[data-theme=dark]{--bg:#08160f;--ink:#eaf4ee;--muted:#9fb8aa;--card:#0f2419;--edge:#1e3a2b}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip;margin:0;-webkit-tap-highlight-color:transparent}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1160px;margin:0 auto}
+header{background:var(--green);color:#fff;padding-top:calc(env(safe-area-inset-top,0px) + 2.2rem);padding-bottom:4.5rem}
+header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 32px}
+h1{font-weight:800;font-size:clamp(40px,7vw,64px);line-height:1.02;letter-spacing:-.02em;margin:0}
+header p{margin:.4rem 0 0;font-size:18px;max-width:34em;color:#e4f5ea}
+.today{background:var(--deep);border-radius:14px;padding:12px 16px;font-size:15px;color:#d9efe1;max-width:330px}
+.today b{display:block;color:#fff;font-size:17px}
+main{margin-top:-3rem;padding-bottom:3rem}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.jump a{background:var(--deep);color:#fff;text-decoration:none;border-radius:99px;padding:10px 16px;font-weight:500;min-height:44px;display:flex;align-items:center}
+.feature{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0;background:var(--card);border:1px solid var(--edge);border-radius:20px;overflow:hidden;color:inherit;text-decoration:none}
+.feature .lid{aspect-ratio:16/10}
+.feature .info h2{font-size:32px}
+h3{font-size:26px;line-height:1.1;margin:2.4rem 0 .2rem;scroll-margin-top:16px}
+.sub{margin:0 0 14px;color:var(--muted)}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.box{background:var(--card);border:1px solid var(--edge);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;color:inherit;text-decoration:none}
+a.box:hover,a.feature:hover{border-color:var(--green)}
+a:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+.lid{background:var(--deep);position:relative;aspect-ratio:16/10}
+.lid svg{position:absolute;inset:0;width:100%;height:100%}
+.info{padding:14px 16px 16px;display:flex;flex-direction:column;gap:4px;flex:1}
+.info h2{margin:0;font-size:21px;line-height:1.15}
+.info p{margin:0;color:var(--muted);font-size:15px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:10px}
+.tag{font-size:13px;background:rgba(29,144,83,.14);color:var(--ink);border-radius:99px;padding:3px 10px;white-space:nowrap}
+.play{margin-top:12px;align-self:flex-start;background:var(--green);color:#fff;font-weight:700;font-size:18px;border-radius:12px;padding:12px 22px}
+.soon{opacity:.75}.soon .meta .tag{background:transparent;border:1px dashed var(--edge)}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.rules div{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:16px 18px}
+.rules b{display:block;font-size:17px;margin-bottom:2px}
+.rules p{margin:0;color:var(--muted)}
+.qrbtn{display:inline-flex;align-items:center;gap:8px;margin-top:10px;background:#fff;color:var(--deep);border:0;border-radius:12px;padding:10px 16px;min-height:44px;font:700 16px Rubik,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+.qrbtn svg{width:22px;height:22px}
+.qrbtn:focus-visible,.qrclose:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+.qrover{position:fixed;inset:0;z-index:50;background:#072a1b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.5vmin;padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px))}
+.qrover[hidden]{display:none}
+.qrover h2{margin:0;font-size:clamp(26px,5vmin,54px);font-weight:800;text-align:center;line-height:1.1}
+.qrbox{background:#fff;border-radius:3vmin;padding:2.5vmin;width:min(66vmin,620px);aspect-ratio:1}
+.qrbox svg{display:block;width:100%;height:100%}
+.qrurl{font-size:clamp(18px,3.4vmin,36px);font-weight:500;color:var(--lime);text-align:center;word-break:break-all}
+.qrclose{position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));background:#0b3b26;color:#fff;border:0;border-radius:12px;min-width:44px;min-height:44px;padding:10px 16px;font:500 17px Rubik,system-ui,sans-serif;cursor:pointer}
+footer{border-top:1px solid var(--edge);padding-block:20px calc(20px + env(safe-area-inset-bottom,0px));color:var(--muted);font-size:14px}
+@media(max-width:860px){.feature{grid-template-columns:minmax(0,1fr)}.rules{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.info{padding:10px 12px 12px}.info h2{font-size:17px}.info p{font-size:14px}.meta{display:none}}
+</style>
+<script src="qrcode.js"></script>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>Spielzeit</h1>
+      <p>Spiele für die Vertretungsstunde. Allein, zu zweit oder als Gruppe an einem iPad, ohne Anmeldung, ohne Werbung.</p>
+    </div>
+    <div class="today"><b>So geht's</b>Spiel antippen. Jedes Spiel hat oben rechts einen Knopf „Regeln“.<br><button class="qrbtn" id="qrBtn" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h2v2h-2zm2 2h2v2h-2zm2-2h4v2h-2v2h-2zm-4 4h2v4h-2zm4 0h2v2h2v2h-4zm2-2h2v2h-2z"/></svg>QR-Code zeigen</button></div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <nav class="jump" aria-label="Kategorien"><a href="#zwei">Zu zweit</a><a href="#allein">Allein</a><a href="#gruppe">Gruppe und Teams</a></nav>
+    <a class="feature" href="https://mrckael.github.io/spielzeit/muehle.html">
+      <div class="lid" aria-hidden="true"><svg id="muehleLid" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"></svg></div>
+      <div class="info">
+        <h2>Mühle</h2>
+        <p>Drei Steine in einer Reihe, und dem Gegner fliegt einer vom Brett. Der Klassiker für zwei.</p>
+        <div class="meta"><span class="tag">2 Spieler</span><span class="tag">ca. 15 Min.</span><span class="tag">ab Klasse 5</span></div>
+        <span class="play">Spielen</span>
+      </div>
+    </a>
+    <div id="shelves"></div>
+
+    <h3>Spielregeln für die Stunde</h3>
+    <div class="rules" style="margin-top:12px">
+      <div><b>Leise bleiben</b><p>Gewinnen geht auch ohne Jubelschrei. Die Nachbarklasse schreibt vielleicht gerade eine Arbeit.</p></div>
+      <div><b>Fair wechseln</b><p>Wer verliert, beginnt die nächste Runde. Nach drei Runden wird der Gegner gewechselt.</p></div>
+      <div><b>Nur diese Seite</b><p>Andere Apps und Seiten sind während der Stunde gesperrt.</p></div>
+    </div>
+  </div>
+</main>
+
+<div class="qrover" id="qrOver" role="dialog" aria-modal="true" aria-labelledby="qrTitle" hidden>
+  <button class="qrclose" id="qrClose" type="button">Schließen</button>
+  <h2 id="qrTitle">Spielzeit öffnen: QR-Code scannen</h2>
+  <div class="qrbox" id="qrBox"></div>
+  <div class="qrurl" id="qrUrl"></div>
+</div>
+
+<footer class="band"><div class="wrap">Spielzeit · ein Angebot für den Vertretungsunterricht · keine Anmeldung, keine Speicherung persönlicher Daten, Spielstände bleiben nur auf dem Gerät</div></footer>
+
+<script>
+{
+  // Mühle-Deckel: Brett mit einer gestellten Spielsituation
+  const lid=document.getElementById('muehleLid');
+  const P=[[0,0],[3,0],[6,0],[6,3],[6,6],[3,6],[0,6],[0,3]];
+  const pt=(r,i)=>{const [x,y]=P[i];const s=(6-2*r)/6;return [44+(r+x*s)*12,14+(r+y*s)*12]};
+  let g='';
+  for(let r=0;r<3;r++){const a=pt(r,0),c=pt(r,4);g+=`<rect x="${a[0]}" y="${a[1]}" width="${c[0]-a[0]}" height="${c[1]-a[1]}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.1"/>`;}
+  [1,3,5,7].forEach(i=>{const a=pt(0,i),b=pt(2,i);g+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-opacity=".75" stroke-width="1.1"/>`;});
+  for(let r=0;r<3;r++)for(let i=0;i<8;i++){const [x,y]=pt(r,i);g+=`<circle cx="${x}" cy="${y}" r="1.6" fill="#fff" fill-opacity=".6"/>`;}
+  const stone=(r,i,fill,stroke)=>{const [x,y]=pt(r,i);return `<circle cx="${x+.6}" cy="${y+.9}" r="4.6" fill="#000" fill-opacity=".25"/><circle cx="${x}" cy="${y}" r="4.6" fill="${fill}" stroke="${stroke}" stroke-width=".8"/><circle cx="${x-1.3}" cy="${y-1.4}" r="1.4" fill="#fff" fill-opacity=".45"/>`};
+  [[0,0],[0,1],[1,3],[2,6],[1,5]].forEach(([r,i])=>g+=stone(r,i,'#ffffff','#b9d5c4'));
+  [[0,4],[1,1],[2,2],[1,7],[0,6]].forEach(([r,i])=>g+=stone(r,i,'#c6f06b','#5d8a1e'));
+  g+=`<circle cx="${pt(0,2)[0]}" cy="${pt(0,2)[1]}" r="6.5" fill="none" stroke="#c6f06b" stroke-width="1" stroke-dasharray="2 1.5"/>`;
+  lid.innerHTML=g;
+
+  // Kleine Deckel, alle in einem 100×62-Feld gezeichnet
+  const disc=(x,y,c,r=4.5)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+  const L={
+    dame:()=>{let s='';for(let y=0;y<5;y++)for(let x=0;x<8;x++)if((x+y)%2)s+=`<rect x="${x*12+2}" y="${y*12+2}" width="12" height="12" fill="#1d9053"/>`;[[1,0],[3,0],[5,0],[0,1],[2,1]].forEach(([x,y])=>s+=disc(x*12+8,y*12+8,'#fff'));[[2,3],[4,3],[6,3],[1,4],[3,4]].forEach(([x,y])=>s+=disc(x*12+8,y*12+8,'#c6f06b'));return s},
+    vier:()=>{let s=`<rect x="20" y="6" width="60" height="52" rx="4" fill="#1d9053"/>`;const b=['......','......','...g..','..wg..','.wgw..','gwwgw.'];for(let y=0;y<6;y++)for(let x=0;x<7;x++){const v=(b[y]||'')[x];s+=disc(26+x*8,12+y*8.2,v==='w'?'#fff':v==='g'?'#c6f06b':'#072a1b',3.3)}return s},
+    kaestchen:()=>{let s='';for(let y=0;y<4;y++)for(let x=0;x<6;x++)s+=disc(20+x*12,10+y*14,'#fff',1.6);s+=`<rect x="21" y="11" width="10" height="12" fill="#c6f06b" fill-opacity=".6"/><rect x="33" y="11" width="10" height="12" fill="#fff" fill-opacity=".5"/><path d="M20 10h24M20 24h36M20 10v14M32 10v14M44 10v28M56 24v14" stroke="#c6f06b" stroke-width="1.6" stroke-linecap="round"/>`;return s},
+    reaktion:()=>`<rect x="6" y="6" width="88" height="23" rx="5" fill="#c6f06b"/><rect x="6" y="33" width="88" height="23" rx="5" fill="#0f4630" stroke="#1d9053"/><text x="50" y="22" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="11" fill="#0b3b26">JETZT!</text><circle cx="66" cy="44" r="5" fill="#fff" fill-opacity=".85"/>`,
+    block:()=>{let s='';const on=[[0,4],[1,4],[2,4],[3,4],[5,4],[6,4],[7,4],[0,3],[1,3],[6,3],[7,3],[0,2],[7,2]];for(let y=0;y<5;y++)for(let x=0;x<8;x++){const f=on.some(([a,b])=>a===x&&b===y);s+=`<rect x="${x*12+3}" y="${y*12+2}" width="10.5" height="10.5" rx="2" fill="${f?'#c6f06b':'#fff'}" fill-opacity="${f?1:.12}"/>`}[1,2,3].forEach(y=>s+=`<rect x="51" y="${y*12+2}" width="10.5" height="10.5" rx="2" fill="#fff"/>`);return s},
+    schiebe:()=>{let s='';const n=[1,2,3,4,5,6,8,7,0];n.forEach((v,i)=>{if(!v)return;const x=26+(i%3)*16,y=4+((i/3)|0)*18;s+=`<rect x="${x}" y="${y}" width="14" height="16" rx="3" fill="${v===i+1?'#c6f06b':'#fff'}"/><text x="${x+7}" y="${y+11.5}" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="9" fill="#0b3b26">${v}</text>`});return s},
+    sudoku:()=>{let s=`<rect x="22" y="4" width="54" height="54" fill="#fff"/>`;for(let k=1;k<9;k++){const w=k%3?.3:1.2;s+=`<path d="M${22+k*6} 4v54M22 ${4+k*6}h54" stroke="#0b3b26" stroke-width="${w}"/>`}const d=[[0,0,5],[1,1,3],[4,0,7],[7,1,1],[2,4,9],[4,4,2],[6,3,4],[8,8,6],[5,7,8],[0,6,2],[3,8,1]];d.forEach(([x,y,v])=>s+=`<text x="${25+x*6}" y="${9+y*6}" text-anchor="middle" font-family="Rubik" font-weight="700" font-size="5" fill="#0b3b26">${v}</text>`);return s},
+    memory:()=>{let s='';const c=[['#1d9053'],['#fff','Herz'],['#1d9053'],['#e8f7c9','pumpt'],['#1d9053'],['#1d9053'],['#1d9053'],['#1d9053']];c.forEach(([f,t],i)=>{const x=8+(i%4)*22,y=6+((i/4)|0)*27;s+=`<rect x="${x}" y="${y}" width="19" height="24" rx="3" fill="${f}" stroke="#c6f06b" stroke-width=".6"/>`;if(t)s+=`<text x="${x+9.5}" y="${y+14}" text-anchor="middle" font-family="Rubik" font-weight="700" font-size="5" fill="#0b3b26">${t}</text>`;else s+=`<ellipse cx="${x+9.5}" cy="${y+12}" rx="6" ry="4.5" fill="none" stroke="#c6f06b" stroke-width=".8"/><circle cx="${x+8}" cy="${y+11}" r="1.8" fill="#c6f06b"/>`});return s},
+    raten:()=>{let s=`<path d="M22 50 C21 40 23 28 22 14" stroke="#7fd3a4" stroke-width="1.6" fill="none"/>`;[[44,-1],[38,1],[32,-1],[26,1]].forEach(([y,d])=>s+=`<path d="M22 ${y} q${d*6} -6 ${d*12} -2 q${-d*6} 6 ${-d*12} 2z" fill="#c6f06b"/>`);s+=`<path d="M12 50h20l-3 9H15z" fill="#d9773a"/>`;'B_O_OGIE'.split('').forEach((c,i)=>{const x=44+i*6.5;s+=`<path d="M${x-2.5} 38h5" stroke="#fff" stroke-width="1"/>`;if(c!=='_')s+=`<text x="${x}" y="36" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="7" fill="#fff">${c}</text>`});return s},
+    raus:()=>{let s='';const c=['#fff','#c6f06b','#ffa94d','#74c0fc'];[[14,10],[86,10],[86,52],[14,52]].forEach(([x,y],k)=>s+=disc(x,y,c[k],8));for(let i=0;i<9;i++)s+=disc(22+i*7,31,'#fff',2.4);s+=`<rect x="42" y="18" width="16" height="16" rx="3" fill="#fff"/>${disc(46,22,'#0b3b26',1.5)}${disc(50,26,'#0b3b26',1.5)}${disc(54,30,'#0b3b26',1.5)}`;return s},
+    lernen:()=>{let s='';for(let y=0;y<5;y++)for(let x=0;x<8;x++)if((x+y)%2)s+=`<rect x="${x*12+2}" y="${y*12+2}" width="12" height="12" fill="#1d9053"/>`;[[3,1],[6,1],[6,4]].forEach(([x,y])=>s+=`<path transform="translate(${x*12+8} ${y*12+8}) scale(.42)" d="M0-10L2.9-4 9.5-3.1 4.7 1.5 5.9 8.1 0 5 -5.9 8.1 -4.7 1.5 -9.5-3.1 -2.9-4z" fill="#ffd43b"/>`);s+=`<rect x="31" y="38" width="10" height="12" rx="2" fill="#fff"/><rect x="30" y="36" width="12" height="4" rx="1" fill="#fff"/><path d="M36 36v-20h36" stroke="#c6f06b" stroke-width="1.4" stroke-dasharray="2 2" fill="none"/>`;return s},
+    denk:()=>{let s='';const on=[0,2,5,7,8,10,13,15];for(let i=0;i<16;i++){const x=24+(i%4)*13,y=4+((i/4)|0)*13.5;s+=`<rect x="${x}" y="${y}" width="11" height="11.5" rx="2.5" fill="${on.includes(i)?'#c6f06b':'#fff'}" fill-opacity="${on.includes(i)?1:.15}"/>`}return s},
+    abseits:()=>`<rect x="0" y="44" width="100" height="18" fill="#1d9053"/><path d="M0 44h100" stroke="#fff" stroke-width=".8"/><rect x="58" y="30" width="6" height="14" fill="#fff"/><path d="M80 44l4-10 4 10z" fill="#f2552c"/><rect x="86" y="22" width="12" height="22" fill="none" stroke="#fff" stroke-width="1.2"/><circle cx="30" cy="24" r="3" fill="#fff"/><path d="M30 27v8M30 30l-4 3M30 30l4-2M30 35l-3 6M30 35l4 5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M18 40q12-26 30-14" stroke="#c6f06b" stroke-width=".8" stroke-dasharray="2 2" fill="none"/><circle cx="44" cy="41" r="2.4" fill="#fff"/>`,
+    schach:()=>{let s='';for(let y=0;y<5;y++)for(let x=0;x<8;x++)if((x+y)%2)s+=`<rect x="${x*12+2}" y="${y*12+2}" width="12" height="12" fill="#1d9053"/>`;s+=`<path d="M44 52h14l-2-6h-10z M47 46l1-12h6l1 12z M46 34h10v-3h-10z M47 31l2-6h4l2 6z" fill="#fff"/>`;return s}
+  };
+  const SHELVES=[
+    {id:'zwei',t:'Zu zweit an einem iPad',s:'iPad zwischen euch legen, abwechselnd ziehen.',g:[
+      {h:'dame.html',d:'dame',n:'Dame',p:'Schräg ziehen, schlagen, Dame werden.',m:['2 Spieler','ca. 20 Min.']},
+      {h:'vier.html',d:'vier',n:'Viererreihe',p:'Steine einwerfen, vier in einer Reihe gewinnen.',m:['2 Spieler','ca. 5 Min.']},
+      {h:'kaestchen.html',d:'kaestchen',n:'Punkte und Kästchen',p:'Striche ziehen, Kästchen einsacken.',m:['2 Spieler','ca. 10 Min.']},
+      {h:'reaktion.html',d:'reaktion',n:'Reaktionsduell',p:'Wer tippt zuerst, wenn es grün wird?',m:['2 Spieler','ca. 3 Min.']},
+      {h:'schach.html',d:'schach',n:'Zauberschach',p:'Schach in 3D, zu zweit oder gegen die KI. Von einem Kollegen gebaut.',m:['1 bis 2 Spieler','ab Klasse 5']}]},
+    {id:'allein',t:'Allein knobeln',s:'Für alle, die gerade lieber still für sich spielen.',g:[
+      {h:'denksport.html',d:'denk',n:'Denksport',p:'Sieben Rätselarten mit unendlich vielen Leveln: Logik, Rechnen, Planen.',m:['1 Spieler','7 Rätsel']},
+      {h:'abseits.html',d:'abseits',n:'Abseitsfalle',p:'Jump’n’Run mit fiesen Fallen. Allein gegen die eigene Bestzeit oder im Duell zu zweit.',m:['1 bis 2 Spieler','3 Level']},
+      {h:'blockpuzzle.html',d:'block',n:'Blockpuzzle',p:'Formen legen, Reihen räumen.',m:['1 Spieler','beliebig']},
+      {h:'sudoku.html',d:'sudoku',n:'Sudoku',p:'Jede Zahl einmal pro Zeile, Spalte und Kästchen.',m:['1 Spieler','3 Stufen']},
+      {h:'schiebe.html',d:'schiebe',n:'Schiebepuzzle',p:'Zahlen in die richtige Reihenfolge schieben.',m:['1 Spieler','3×3 bis 5×5']},
+      {h:'schach-lernen.html',d:'lernen',n:'Schach lernen',p:'Grundkurs von den Figurenzügen bis zum Matt, Aufbaukurs mit Eröffnungen und Taktik.',m:['1 Spieler','21 Lektionen']},
+      {h:'memory.html',d:'memory',n:'Bio-Memory',p:'Fachbegriff und Erklärung finden. Auch zu zweit.',m:['1 bis 2 Spieler','5 Themen']}]},
+    {id:'gruppe',t:'Gruppe und Teams',s:'Für drei, vier oder zwei Teams an einem Gerät.',g:[
+      {h:'raus.html',d:'raus',n:'Raus mit dir!',p:'Würfeln, ziehen, rauswerfen.',m:['2 bis 4 Spieler','ca. 25 Min.']},
+      {h:'raten.html',d:'raten',n:'Begriffe raten',p:'Fachbegriffe Buchstabe für Buchstabe erraten. Eigene Listen möglich.',m:['2 Teams','8 Fächer']}]}
+  ];
+  document.getElementById('shelves').innerHTML=SHELVES.map(sh=>`<h3 id="${sh.id}">${sh.t}</h3><p class="sub">${sh.s}</p><div class="row">${sh.g.map(x=>{
+    const inner=`<div class="lid" aria-hidden="true"><svg viewBox="0 0 100 62" preserveAspectRatio="xMidYMid meet">${L[x.d]()}</svg></div><div class="info"><h2>${x.n}</h2><p>${x.p}</p><div class="meta">${x.m.map(t=>`<span class="tag">${t}</span>`).join('')}</div></div>`;
+    return x.h?`<a class="box" href="https://mrckael.github.io/spielzeit/${x.h}">${inner}</a>`:`<div class="box soon" aria-disabled="true">${inner}</div>`;}).join('')}</div>`).join('');
+}
+
+{
+  // QR-Code zur Startseite, lokal erzeugt mit qrcode.js (nichts wird extern geladen)
+  const URL_SPIELZEIT='https://mrckael.github.io/spielzeit/';
+  const over=document.getElementById('qrOver'),btn=document.getElementById('qrBtn'),close=document.getElementById('qrClose');
+  let made=false;
+  const open=()=>{
+    if(!made){const q=qrcode(0,'M');q.addData(URL_SPIELZEIT);q.make();document.getElementById('qrBox').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});document.getElementById('qrUrl').textContent=URL_SPIELZEIT.replace(/^https:\/\//,'').replace(/\/$/,'');made=true;}
+    over.hidden=false;close.focus();
+  };
+  const shut=()=>{over.hidden=true;btn.focus();};
+  btn.addEventListener('click',open);
+  close.addEventListener('click',shut);
+  over.addEventListener('click',e=>{if(e.target===over)shut();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!over.hidden)shut();});
+}
+</script>
+</body>
+</html>
