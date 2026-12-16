@@ -85,6 +85,8 @@
     slot('w_plasmo', V(-63.5, -4, 7)); slot('w_plasmo', V(-67, -4, 7));
     // zweiter Plasmodesmos rechts, nur zur Anschauung
     const pd2 = add(new T.Mesh(new T.CylinderGeometry(1.2, 1.2, WALL.x - B.x + .4, 8, 1, true), mat(0x0f5434, 1, T.DoubleSide)), V((WALL.x + B.x) / 2, 6, -20)); pd2.rotation.z = Math.PI / 2;
+    const dt2 = add(new T.Mesh(new T.CylinderGeometry(.3, .3, WALL.x - B.x + .4, 6), mat(0xe2b8cf)), V((WALL.x + B.x) / 2, 6, -20)); dt2.rotation.z = Math.PI / 2;
+    slot('w_plasmo', V(60.5, 6, -20));
   }
 
   function buildMembrane() {
@@ -174,21 +176,36 @@
   }
   function buildPerox(p) { add(new T.Mesh(new T.SphereGeometry(2.4, 10, 8), mat(0xe8a87c, .35, T.DoubleSide)), p); slot('p', p.clone()); }
 
-  function populate() {
-    // an jedem Versteckort eine passende Struktur, dazu ein paar weitere in der Nähe
+  // Zellverbund: Alle Zellen haben denselben Bauplan, ungerade Zellen sind gespiegelt, und jede Zelle bekommt
+  // ihre eigenen Strukturen aus einem festen Zufallswert. Gezeichnet wird nur die Zelle, in der man gerade ist.
+  let cell = 0, cells = 1;
+  const mz = c => c % 2 ? -1 : 1;
+  const toWorld = (v, c = cell) => V(v.x, v.y, v.z * mz(c));
+  const genCache = {};
+  function gen(c) {
+    if (genCache[c]) return genCache[c];
+    let sd = 1000 + c * 7919; const r = () => { sd |= 0; sd = sd + 0x6D2B79F5 | 0; let t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     const bySite = {}; D.structs.forEach(s => s.sites.forEach(si => (bySite[si] = bySite[si] || []).push(s.id)));
-    let n = 0;
+    const out = []; let n = 0;
     slots.forEach(sl => {
       const list = bySite[sl.site]; if (!list) return;
-      const k = 1 + (rnd() < .5 ? 1 : 0);
+      const k = 1 + (r() < .5 ? 1 : 0);
       for (let i = 0; i < k; i++) {
-        const st = list[(rnd() * list.length) | 0], m = structMesh(st);
-        m.position.copy(sl.pos).add(i ? V(rnd() * 2.4 - 1.2, rnd() * 2.4 - 1.2, rnd() * 2.4 - 1.2) : V(0, 0, 0));
-        m.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6);
-        const id = 'n' + n++; m.userData.id = id; root.add(m); pickables.push(m);
-        natives.push({ id, struct: st, site: sl.site, mesh: m });
+        const st = list[(r() * list.length) | 0];
+        const pos = sl.pos.clone().add(i ? V(r() * 2.4 - 1.2, r() * 2.4 - 1.2, r() * 2.4 - 1.2) : V(0, 0, 0));
+        out.push({ id: 'c' + c + 'n' + n++, struct: st, site: sl.site, pos, rot: [r() * 6, r() * 6, r() * 6] });
       }
     });
+    return genCache[c] = out;
+  }
+  function populate() {
+    natives.forEach(n => { root.remove(n.mesh); }); pickables = pickables.filter(m => !natives.some(n => n.mesh === m));
+    natives = gen(cell).map(o => { const m = structMesh(o.struct); m.position.copy(o.pos); m.rotation.set(...o.rot); m.userData.id = o.id; root.add(m); pickables.push(m); return { ...o, mesh: m }; });
+  }
+  function setCell(c) {
+    cell = c; root.scale.z = mz(c); populate();
+    for (const id in extra) extra[id].mesh.visible = extra[id].cell === cell;
+    if (sel) select(null);
   }
 
   // ---------- Steuerung ----------
@@ -252,7 +269,7 @@
   const ray = new T.Raycaster(), ndc = new T.Vector2();
   function pick(x, y, r) {
     ndc.set(x / r.width * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, cam); ray.far = 27;
-    const hit = ray.intersectObjects(pickables, true)[0];
+    const hit = ray.intersectObjects(pickables.filter(m => m.visible), true)[0];
     let o = hit && hit.object; while (o && !o.userData.id) o = o.parent;
     select(o || null);
   }
@@ -315,12 +332,28 @@
       setupControls(el); resize(); addEventListener('resize', resize); new ResizeObserver(resize).observe(el);
       requestAnimationFrame(frame);
     },
-    natives: () => natives, slots: () => slots,
+    natives: () => natives, slots: () => slots.map(s => ({ site: s.site, pos: toWorld(s.pos) })),
+    nativeInfo(id) { const m = /^c(\d+)n/.exec(id); if (!m) return null; const o = gen(+m[1]).find(n => n.id === id); return o ? { struct: o.struct, site: o.site, cell: +m[1] } : null; },
+    cell: () => cell, cells: () => cells, isOrbit: () => ctl.orbit, setCells(n) { cells = n; if (cell >= n) setCell(0); },
+    setCell(c) { if (c !== cell) setCell(c); },
+    // Ausgänge in der Nähe: Plasmodesmen links und rechts, Golgi-Vesikel für die Exocytose
+    exits() {
+      const out = [], L = toWorld(V(-60, -4, 7)), R = toWorld(V(60, 6, -20));
+      if (P.distanceTo(L) < 5) out.push({ kind: 'plasmo', dir: -1 });
+      if (P.distanceTo(R) < 5) out.push({ kind: 'plasmo', dir: 1 });
+      if (slots.some(s => s.site === 'g_vesikel' && toWorld(s.pos).distanceTo(P) < 4.5)) out.push({ kind: 'exo' });
+      return out;
+    },
+    goCell(c, kind, dir) {
+      setCell(c);
+      const a = kind === 'plasmo' ? (dir > 0 ? V(-56, -4, 7) : V(56, 6, -20)) : (dir > 0 ? V(-54, 10, -15) : V(54, -8, 15));
+      P.copy(toWorld(a)); ctl.yaw = dir > 0 ? -Math.PI / 2 : Math.PI / 2; ctl.pitch = 0; ctl.orbit = false;
+    },
     // versteckte Strukturen der Verstecker: [{k, struct, site, pos:[x,y,z]}]
     setExtra(list) {
-      for (const id in extra) { root.remove(extra[id].mesh); pickables = pickables.filter(m => m !== extra[id].mesh); }
+      for (const id in extra) { scene.remove(extra[id].mesh); pickables = pickables.filter(m => m !== extra[id].mesh); }
       extra = {};
-      (list || []).forEach(o => { const m = structMesh(o.struct), id = 'h' + o.k; m.position.set(...o.pos); m.rotation.set(o.k * 1.3, o.k * 2.1, o.k * .7); m.userData.id = id; root.add(m); pickables.push(m); extra[id] = { ...o, mesh: m }; });
+      (list || []).forEach(o => { const m = structMesh(o.struct), id = 'h' + o.k; m.position.set(...o.pos); m.rotation.set(o.k * 1.3, o.k * 2.1, o.k * .7); m.userData.id = id; m.visible = (o.cell || 0) === cell; scene.add(m); pickables.push(m); extra[id] = { cell: 0, ...o, mesh: m }; });
     },
     // Markierungen: gesucht (grau), gefunden (weißer Ring), mein Versteck (leuchtet)
     mark(id, how) {
@@ -330,12 +363,12 @@
       if (how === 'found' && !m.userData.ring) { const r = new T.Mesh(new T.TorusGeometry(1.4, .12, 4, 16), new T.MeshBasicMaterial({ color: 0xffffff })); m.add(r); m.userData.ring = r; }
     },
     clearMarks() { natives.forEach(n => this.mark(n.id, null)); },
-    nearest() { const p = P; let best = null; for (const s of slots) { const d = s.pos.distanceTo(p); if (!best || d < best.d) best = { site: s.site, d }; } return best; },
+    nearest() { const p = P; let best = null; for (const s of slots) { const d = toWorld(s.pos).distanceTo(p); if (!best || d < best.d) best = { site: s.site, d }; } return best; },
     pos() { return [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2)]; },
     setForm(f) { setAvatar(f || null); }, showAvatar(on) { avatarOn = on; }, freeze(on) { frozen = on; },
     controls(on) { ctl.on = on; if (!on) { ctl.mv.set(0, 0, 0); joyEl.hidden = true; ctl.joy = ctl.look = null; } },
     orbit(on) { ctl.orbit = on; if (!on) { P.copy(SPAWN); ctl.yaw = Math.PI; ctl.pitch = 0; } },
-    spawn() { P.copy(SPAWN); frozen = false; ctl.yaw = Math.PI; ctl.pitch = 0; ctl.orbit = false; },
+    spawn(c = cell) { if (c !== cell) setCell(c); P.copy(toWorld(SPAWN)); frozen = false; ctl.yaw = mz(c) > 0 ? Math.PI : 0; ctl.pitch = 0; ctl.orbit = false; },
     deselect() { select(null); },
     teleport(p, yaw = ctl.yaw, pitch = 0) { P.set(...p); ctl.yaw = yaw; ctl.pitch = pitch; ctl.orbit = false; },
     camPos: () => P,

@@ -36,6 +36,7 @@
 .hud b{color:var(--lime)}
 .actbar{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .actbar button{font-size:18px;font-weight:700;padding:14px 18px;background:#fff;color:var(--deep);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.actbar .chips{justify-content:flex-end}
 .actbar button.sec{background:var(--deep);color:#fff;font-size:15px;padding:10px 14px}
 .tip{position:absolute;left:12px;bottom:12px;font-size:13px;color:var(--muted);background:rgba(7,42,27,.75);border-radius:8px;padding:4px 10px;pointer-events:none;max-width:55%}
 .blind{position:absolute;inset:0;background:#072a1b;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:22px;font-weight:700}
@@ -112,6 +113,7 @@
     <div class="tip" id="tip">Links ziehen: schweben · rechts wischen: umsehen · antippen: Struktur ansehen</div>
     <div class="actbar" id="actbar"></div>
     <div class="blind" id="blind" hidden></div>
+    <div class="blind" id="trans" hidden style="background:rgba(7,42,27,.92);font-size:20px"></div>
   </div>
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </main>
@@ -126,6 +128,7 @@
   <li>Die Lehrkraft eröffnet einen Raum und zeigt den QR-Code. Alle treten mit Spitznamen bei, keinem echten Namen. Es gibt Team Weiß und Team Grün.</li>
   <li><b>Form:</b> Du siehst deine Figur von hinten. Mit dem Knopf „Form“ verwandelst du dich in eine Struktur. Zu Beginn hast du sechs Formen.</li>
   <li><b>Verstecken:</b> Schwebe in deiner Form zu einem Ort, zum Beispiel ins Stroma eines Chloroplasten, und tippe auf „Hier verstecken“. Passt deine Form nicht zum Ort, fällt sie auf. „Versteck verlassen“ lässt dich bis zum Start der Suche umziehen.</li>
+  <li><b>Zellverbund:</b> Es gibt bis zu vier Zellen nebeneinander. Schnell kommst du durch einen Plasmodesmos in der linken oder rechten Zellwand hinüber, langsam per Exocytose an einem Golgi-Vesikel und Endocytose in der Nachbarzelle. Ab dem zweiten Hinweis steht auf der Karte, in welcher Zelle das Versteck liegt.</li>
   <li><b>Neue Formen:</b> Wer ein Versteck schon nach dem Rätsel oder dem Bereich findet oder mit passender Tarnung entkommt, darf eine neue Form wählen.</li>
   <li><b>Suchen:</b> Jedes Versteck hat eine Hinweiskarte. Zuerst ein Rätsel zur Funktion der Tarnung, nach jeder Fehlsuche ein deutlicherer Hinweis: erst der Bereich, dann die Tarnung. Tippe eine verdächtige Struktur an und drück „Durchsuchen“. Nach drei Fehlsuchen ist das Versteck entkommen.</li>
   <li><b>Punkte:</b> Fund nach dem Rätsel 3, nach dem Bereich 2, nach der Tarnung 1. Entkommen mit passender Tarnung bringt dem versteckten Team 3. Dann tauschen die Teams.</li>
@@ -153,7 +156,7 @@ const TEAM=['Weiß','Grün'],MAXLOG=8,HIDE_RANGE=5;
 // ---------- Spiellogik (nur auf dem eröffnenden Gerät) ----------
 let S=null,SEC=null;
 let host=false,local=false,free=false,raum='',net=null,peers=[],status='',V=null,me=Netz.id,helloT=0;
-const fresh=()=>({phase:'lobby',round:1,hideTeam:0,players:{},score:[0,0],clues:[],objs:[],searched:[],log:[],fb:{},rw:{},reveal:null,n:0});
+const fresh=()=>({phase:'lobby',round:1,hideTeam:0,players:{},score:[0,0],clues:[],objs:[],searched:[],log:[],fb:{},rw:{},cells:4,reveal:null,n:0});
 const online=id=>local||peers.includes(id);
 const nickOf=id=>(S.players[id]||{}).nick||'?';
 function say(t){S.log.unshift(t);S.log.length=Math.min(S.log.length,MAXLOG)}
@@ -161,7 +164,8 @@ function fb(id,txt,ok=true){S.fb[id]={txt,ok,n:(S.fb[id]?.n||0)+1}}
 function teamSize(t){return Object.values(S.players).filter(p=>p.team===t).length}
 const rewardKey=id=>local?'T'+S.players[id].team:id;
 function grant(id){const k=rewardKey(id);S.rw[k]=(S.rw[k]||0)+1;fb(id,'Neue Form freigeschaltet! Tippe auf „Neue Form wählen“.');}
-const nativeSite=id=>{const n=Welt.natives().find(n=>n.id===id);return n&&n.site};
+const nativeSite=id=>{const n=Welt.nativeInfo(id);return n&&n.cell<S.cells?n.site:null};
+const inCell=c=>S.cells>1?' in Zelle '+(c+1):'';
 
 function handle(typ,d,von){
   d=d||{};
@@ -175,8 +179,8 @@ function handle(typ,d,von){
   const p=S.players[von];if(!p)return;
   if(typ==='hide'){
     if(S.phase!=='hide'||p.team!==S.hideTeam||!SITE[d.site]||!STRUCT[d.struct]||!Array.isArray(d.pos))return;
-    SEC.hide[von]={site:d.site,struct:d.struct,pos:d.pos.slice(0,3).map(Number)};
-    fb(von,`Versteckt als ${STRUCT[d.struct].name} (${SITE[d.site].name}).`);
+    SEC.hide[von]={site:d.site,struct:d.struct,pos:d.pos.slice(0,3).map(Number),cell:Math.max(0,Math.min(S.cells-1,d.cell|0))};
+    fb(von,`Versteckt als ${STRUCT[d.struct].name} (${SITE[d.site].name}${inCell(SEC.hide[von].cell)}).`);
     const hiders=Object.keys(S.players).filter(id=>S.players[id].team===S.hideTeam&&online(id));
     if(hiders.length&&hiders.every(id=>SEC.hide[id]))return startSeek();
     return publish();
@@ -189,7 +193,7 @@ function handle(typ,d,von){
     if(d.obj[0]==='h'){
       const k=S.clues.find(x=>SEC.c[x.nr].k===+d.obj.slice(1));if(!k||k.st!=='open')return;
       k.st='found';k.by=p.nick;const pts=4-k.stage;S.score[seek]+=pts;
-      say(`${p.nick} enttarnt Versteck ${k.nr}: ${STRUCT[SEC.c[k.nr].struct].name} im Ort „${SITE[SEC.c[k.nr].site].name}“ (+${pts}).`);
+      say(`${p.nick} enttarnt Versteck ${k.nr}: ${STRUCT[SEC.c[k.nr].struct].name} im Ort „${SITE[SEC.c[k.nr].site].name}“${inCell(SEC.c[k.nr].cell)} (+${pts}).`);
       fb(von,k===c?'Gefunden!':`Das war Versteck ${k.nr}. Gefunden!`);
       if(k.stage<=2)grant(von);
     }else{
@@ -208,12 +212,12 @@ function startSeek(){
   const owners=shuffle(Object.keys(SEC.hide));if(!owners.length)return;
   const ks=shuffle(owners.map((_,i)=>i+1));
   S.clues=owners.map((o,i)=>{const h=SEC.hide[o],misfit=!STRUCT[h.struct].sites.includes(h.site);SEC.c[i+1]={...h,owner:o,k:ks[i]};return {nr:i+1,owner:o,stage:misfit?2:1,misfit,st:'open',by:'',tries:[]}});
-  S.objs=shuffle(S.clues.map(c=>{const h=SEC.c[c.nr];return {k:h.k,struct:h.struct,site:h.site,pos:h.pos}}));
+  S.objs=shuffle(S.clues.map(c=>{const h=SEC.c[c.nr];return {k:h.k,struct:h.struct,site:h.site,pos:h.pos,cell:h.cell}}));
   S.phase='seek';say(`Team ${TEAM[1-S.hideTeam]} sucht ${owners.length===1?'ein Versteck':owners.length+' Verstecke'}.`);publish();
 }
 function finish(){
   S.clues.filter(c=>c.st==='open').forEach(c=>{c.st='escaped';if(!c.misfit){S.score[S.hideTeam]+=3;grant(c.owner);}});
-  S.reveal=S.clues.map(c=>{const h=SEC.c[c.nr],st=STRUCT[h.struct];return {nr:c.nr,k:h.k,nick:nickOf(c.owner),struct:st.name,site:SITE[h.site].name,area:AREA[SITE[h.site].area].name,fit:!c.misfit,where:st.sites.map(s=>SITE[s].name),st:c.st,by:c.by,riddle:st.riddle}});
+  S.reveal=S.clues.map(c=>{const h=SEC.c[c.nr],st=STRUCT[h.struct];return {nr:c.nr,k:h.k,nick:nickOf(c.owner),struct:st.name,site:SITE[h.site].name,area:AREA[SITE[h.site].area].name+inCell(h.cell),fit:!c.misfit,where:st.sites.map(s=>SITE[s].name),st:c.st,by:c.by,riddle:st.riddle}});
   S.phase='end';say('Runde vorbei.');publish();
 }
 function nextRound(){S.hideTeam=1-S.hideTeam;S.round++;startRound();}
@@ -222,7 +226,7 @@ function pub(){
   for(const [id,p] of Object.entries(S.players))players[id]={nick:p.nick,team:p.team,on:online(id),hidden:S.phase==='hide'&&!!SEC?.hide[id]};
   const clues=S.clues.map(c=>{
     const h=SEC.c[c.nr],st=STRUCT[h.struct];
-    const all=[c.misfit?'Tarnung fällt auf: Sie passt nicht zu ihrem Ort.':'„'+st.riddle+'“','Bereich: '+AREA[SITE[h.site].area].name,'Tarnung: '+st.name];
+    const all=[c.misfit?'Tarnung fällt auf: Sie passt nicht zu ihrem Ort.':'„'+st.riddle+'“','Bereich: '+AREA[SITE[h.site].area].name+inCell(h.cell),'Tarnung: '+st.name];
     return {...c,hints:all.slice(0,c.st==='open'?c.stage:3),tries:c.tries.map(s=>SITE[s].name),k:c.st==='open'?0:h.k};
   });
   return {...S,players,clues};
@@ -318,8 +322,10 @@ function statusHtml(){
 }
 
 // Welt an den Spielstand anpassen: sichtbare Verstecke, Markierungen, Kamera
+function spawnCell(){if(local)return 0;let h=0;for(const ch of me)h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)%V.cells;}
 function syncWorld(){
   const r=role(),ph=V.phase;
+  Welt.setCells(V.cells);
   let list=[];
   if(ph==='end')list=V.objs;
   else if(ph==='seek'&&r!=='host')list=V.objs;
@@ -343,8 +349,27 @@ function syncWorld(){
   Welt.showAvatar(!(host&&!local)&&!(hiding&&myHide&&!local));
   Welt.freeze(hiding&&!!myHide&&!local);
 }
+function exitsHtml(){
+  if(travelling||(host&&!local))return '';
+  const n=V?V.cells:4,c=Welt.cell();let a='';
+  for(const e of Welt.exits()){
+    if(e.kind==='plasmo'){const t=c+e.dir;if(t>=0&&t<n)a+=`<button data-go="plasmo" data-dir="${e.dir}">Plasmodesmos → Zelle ${t+1}</button>`;}
+    else [-1,1].forEach(d=>{const t=c+d;if(t>=0&&t<n)a+=`<button class="sec" data-go="exo" data-dir="${d}">Exocytose → Zelle ${t+1}</button>`;});
+  }
+  return a;
+}
+let travelling=false;
+function travel(kind,dir){
+  const t=Welt.cell()+dir;travelling=true;Welt.controls(false);hud();
+  const steps=kind==='plasmo'?['Du gleitest durch den Plasmodesmos, einen Kanal durch beide Zellwände …',`Angekommen im Cytoplasma von Zelle ${t+1}.`]
+    :['Ein Golgi-Vesikel umhüllt dich.','Das Vesikel wird an Aktinfäden zur Zellmembran gezogen.','Exocytose: Die Vesikelmembran verschmilzt mit der Zellmembran, du bist draußen.','Du treibst durch die Zellwand der Nachbarzelle.','Endocytose: Die Zellmembran stülpt sich ein und schnürt ein Vesikel um dich ab.',`Das Vesikel öffnet sich. Willkommen in Zelle ${t+1}.`];
+  const el=$('trans'),ms=kind==='plasmo'?900:1500;let i=0;el.hidden=false;
+  const step=()=>{el.textContent=steps[i];if(++i<steps.length)setTimeout(step,ms);else setTimeout(()=>{Welt.goCell(t,kind,dir);el.hidden=true;travelling=false;Welt.controls(true);if(V)syncWorld();hud();},ms*.8);};
+  step();
+}
 function hud(){
   const m=mode();let h='',a='';
+  if((V?V.cells:4)>1&&!(host&&!local&&Welt.isOrbit()))h+=`<div>Zelle <b>${Welt.cell()+1}</b> von ${V?V.cells:4}</div>`;
   if(sel)h+=`<div><b>${esc(sel.name)}</b> · ${esc(sel.siteName)}</div>`;
   if(m==='hide'){
     const n=Welt.nearest();
@@ -359,6 +384,8 @@ function hud(){
     const c=V.clues.find(c=>c.nr===selNr&&c.st==='open');
     if(sel&&c){const done=sel.id[0]==='n'&&V.searched.includes(sel.id);a=done?'':`<button id="aSearch">Durchsuchen (Versteck ${c.nr})</button>`;if(done)h+='<div>Schon durchsucht: echt.</div>';}
   }
+  if(m!=='hide'||!myHide||local)a+=exitsHtml();
+  if(host&&!local&&V&&V.cells>1)a+=`<div class="chips">${Array.from({length:V.cells},(_,i)=>`<button class="sec${Welt.cell()===i?' ok':''}" data-view="${i}">Zelle ${i+1}</button>`).join('')}</div>`;
   if(m==='look'&&!host&&(free||V.phase==='lobby'||V.phase==='end'))a+=`<button class="sec" id="aForm">Form: ${form?esc(STRUCT[form].name):'Nanoroboter'}</button>`;
   const pk=pendingKeys();if(pk.length&&!(V&&V.phase==='hide'&&role()==='seeker'))a+=`<button id="aUnlock">Neue Form wählen</button>`;
   if(sel)a+=`<button class="sec" id="aDesel">Auswahl aufheben</button>`;
@@ -374,7 +401,7 @@ function render(){
   let h=scoreHtml();
   if(r==='wait')h+=`<h3>Melde an …</h3><p class="muted">Warte auf das Gerät der Lehrkraft.</p>`;
   else if(ph==='lobby'){
-    if(host)h+=`<h3>Alle mit dem QR-Code beitreten lassen</h3><div class="qr">${Netz.qr(joinUrl())}</div><div class="code">${raum}</div>${teamsHtml(true)}<p class="muted">Antippen schiebt eine Person ins andere Team. Bis zum Start können alle die Steuerung üben.</p><button class="go" id="bStart" ${teamSize2(0)&&teamSize2(1)?'':'disabled'}>Runde starten</button>`;
+    if(host)h+=`<h3>Alle mit dem QR-Code beitreten lassen</h3><div class="qr">${Netz.qr(joinUrl())}</div><div class="code">${raum}</div>${teamsHtml(true)}<p class="muted">Antippen schiebt eine Person ins andere Team. Bis zum Start können alle die Steuerung üben.</p><div class="team"><h4>Zellverbund</h4><div class="chips">${[1,2,3,4].map(n=>`<button class="${V.cells===n?'ok':''}" data-cells="${n}">${n} ${n===1?'Zelle':'Zellen'}</button>`).join('')}</div><p class="muted" style="margin-top:6px">Faustregel: eine Zelle für je fünf bis sechs Personen.</p></div><button class="go" id="bStart" ${teamSize2(0)&&teamSize2(1)?'':'disabled'}>Runde starten</button>`;
     else h+=`<h3>Du bist in Team ${TEAM[V.players[me].team]}</h3><p class="muted">Bis die Lehrkraft startet, kannst du die Steuerung üben und Strukturen antippen.</p>${teamsHtml(false)}`;
   }
   else if(ph==='hide'){
@@ -397,7 +424,7 @@ function render(){
   $('panel').innerHTML=h;
   // Phasenwechsel: Kamera zurück an den Start, damit niemand am letzten Versteck beginnt
   if(ph!==lastPhase){
-    if(ph==='seek'||(ph==='hide'&&!host)||(local&&ph==='hide'))Welt.spawn();
+    if(ph==='seek'||(ph==='hide'&&!host)||(local&&ph==='hide'))Welt.spawn(spawnCell());
     if(host&&!local)Welt.orbit(ph!=='end');
     if(!$('sheet').hidden)closeSheet();
     if(local&&ph==='seek'&&lastPhase==='hide'){$('eyesP').textContent=`Alle versteckt. Team ${TEAM[1-V.hideTeam]} darf wieder hinschauen und sucht.`;$('eyes').hidden=false;}
@@ -422,15 +449,15 @@ function sheet(title,text,btns){
 function hideHere(){
   const n=Welt.nearest();if(!n||n.d>=HIDE_RANGE)return;
   if(!form){toast('Wähle zuerst eine Form, in die du dich verwandelst.',false);return openForms();}
-  const sid=n.site,pos=Welt.pos();
+  const sid=n.site,pos=Welt.pos(),cell=Welt.cell();
   if(local)toast(`Versteck ${Object.values(SEC.hide).length+1} sitzt.`);
-  else{myHide={site:sid,struct:form,pos};Welt.freeze(true);Welt.showAvatar(false);}
-  act('hide',{site:sid,struct:form,pos});
+  else{myHide={site:sid,struct:form,pos,cell};Welt.freeze(true);Welt.showAvatar(false);}
+  act('hide',{site:sid,struct:form,pos,cell});
 }
 
 // ---------- Start ----------
 function joinUrl(){return location.href.split(/[?#]/)[0]+'?raum='+raum;}
-function showPlay(){$('start').hidden=true;$('play').hidden=false;Welt.init($('view'));Welt.onSelect=i=>{sel=i;hud();};Welt.onMove=()=>{if(mode()==='hide')hud();};}
+function showPlay(){$('start').hidden=true;$('play').hidden=false;Welt.init($('view'));Welt.onSelect=i=>{sel=i;hud();};let ex='';Welt.onMove=()=>{const k=JSON.stringify(Welt.exits());if(mode()==='hide'||k!==ex){ex=k;hud();}};}
 function create(){
   host=true;raum=Netz.code();S=fresh();SEC={hide:{},c:{}};
   history.replaceState(null,'','?raum='+raum);
@@ -448,6 +475,7 @@ function startLocal(){
   host=true;local=true;S=fresh();SEC={hide:{},c:{}};
   ['W1','W2','W3'].forEach(id=>S.players[id]={nick:'Team Weiß',team:0});
   ['G1','G2','G3'].forEach(id=>S.players[id]={nick:'Team Grün',team:1});
+  S.cells=2;
   showPlay();startRound();
 }
 const ADJ=['Flinkes','Stilles','Grünes','Schlaues','Wendiges','Mutiges','Listiges','Fixes','Kleines','Waches'];
@@ -459,6 +487,7 @@ $('panel').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.nr){selNr=+b.dataset.nr;return render();}
   if(b.dataset.swap&&host&&!local){const p=S.players[b.dataset.swap];if(p&&!(S.phase==='hide'&&SEC.hide[b.dataset.swap])){p.team=1-p.team;publish();}return;}
+  if(b.dataset.cells&&host){S.cells=+b.dataset.cells;return publish();}
   if(b.id==='bStart')return startRound();
   if(b.id==='bSeek')return startSeek();
   if(b.id==='bEnd')return finish();
@@ -467,6 +496,8 @@ $('panel').addEventListener('click',e=>{
 });
 $('actbar').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go)return travel(b.dataset.go,+b.dataset.dir);
+  if(b.dataset.view){Welt.setCell(+b.dataset.view);if(V)syncWorld();return hud();}
   if(b.id==='aHide')return hideHere();
   if(b.id==='aForm')return openForms();
   if(b.id==='aUnlock')return openUnlock();
@@ -483,7 +514,7 @@ $('qrClose').onclick=()=>$('qrOver').hidden=true;
 $('eyesBtn').onclick=()=>$('eyes').hidden=true;
 $('create').onclick=create;
 $('local').onclick=startLocal;
-$('free').onclick=()=>{free=true;showPlay();render();};
+$('free').onclick=()=>{free=true;showPlay();Welt.setCells(4);render();};
 $('dice').onclick=dice;
 $('joinForm').onsubmit=e=>{e.preventDefault();join($('jCode').value,$('jNick').value);};
 $('test').hidden=Netz.online;
