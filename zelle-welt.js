@@ -214,14 +214,17 @@
   // Spielfigur: Position P, Kamera schwebt dahinter (Third Person)
   const P = SPAWN.clone(), BACK = V(0, 1.3, 5.2);
   let avatar = null, avatarForm = 'x', avatarOn = true, frozen = false;
-  function botMesh() {
-    const g = new T.Group(), w = new T.MeshLambertMaterial({ color: 0xf2f7f4 }), c = new T.MeshBasicMaterial({ color: 0x40e0ff });
+  function botMesh(body = 0xf2f7f4) {
+    const g = new T.Group(), w = new T.MeshLambertMaterial({ color: body }), c = new T.MeshBasicMaterial({ color: 0x40e0ff });
     g.add(new T.Mesh(new T.SphereGeometry(.55, 12, 8), w));
     const r = new T.Mesh(new T.TorusGeometry(.8, .08, 4, 18), new T.MeshLambertMaterial({ color: 0xc6f06b })); r.rotation.x = Math.PI / 2; g.add(r);
     const e = new T.Mesh(new T.BoxGeometry(.5, .16, .1), c); e.position.set(0, .12, -.52); g.add(e);
     [-1, 1].forEach(s => { const f = new T.Mesh(new T.ConeGeometry(.12, .5, 5), w); f.position.set(s * .5, -.45, .1); f.rotation.z = s * .5; g.add(f); });
     return g;
   }
+  // Andere Spieler (nur Sucher), gemeldet etwa einmal pro Sekunde und weich nachgezogen
+  const ghosts = {};
+  let observe = null, obsT = 0;
   function setAvatar(form) {
     if (form === avatarForm && avatar) return; avatarForm = form;
     if (avatar) scene.remove(avatar);
@@ -239,9 +242,11 @@
       if (!ctl.on || e.target.closest('button,.blind')) return; el.setPointerCapture(e.pointerId);
       const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
       const t = { id: e.pointerId, x0: x, y0: y, x, y, t: performance.now(), moved: 0 };
-      if (x < r.width * .4 && e.pointerType !== 'mouse' && !ctl.joy) { ctl.joy = t; joyEl.hidden = false; joyEl.style.left = (x - 60) + 'px'; joyEl.style.top = (y - 60) + 'px'; knob.style.transform = ''; }
-      else if (!ctl.look) ctl.look = t;
-      ctl.orbit = false;
+      // Ein neuer Finger übernimmt immer seine Bildhälfte. So bleibt nichts hängen, wenn iOS
+      // ein pointerup verschluckt (Systemgeste, Mitteilung, dritter Finger).
+      if (x < r.width * .4 && e.pointerType !== 'mouse') { ctl.joy = t; joyEl.hidden = false; joyEl.style.left = (x - 60) + 'px'; joyEl.style.top = (y - 60) + 'px'; knob.style.transform = ''; ctl.mv.set(0, 0, 0); }
+      else ctl.look = t;
+      ctl.orbit = false; if (observe) { observe = null; API.onObserveEnd && API.onObserveEnd(); }
     });
     el.addEventListener('pointermove', e => {
       const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -262,7 +267,11 @@
         ctl[k] = null;
       }
     };
-    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+    // Beim Verlassen der Seite oder einem Systemdialog alle Finger freigeben
+    const reset = () => { ctl.joy = ctl.look = null; ctl.mv.set(0, 0, 0); joyEl.hidden = true; ctl.keys = {}; };
+    addEventListener('blur', reset); document.addEventListener('visibilitychange', reset);
+    el.addEventListener('gesturestart', e => e.preventDefault()); el.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT') ctl.keys[e.code] = true; });
     addEventListener('keyup', e => { ctl.keys[e.code] = false; });
   }
@@ -285,7 +294,13 @@
   const fwd = V(0, 0, 0), right = V(0, 0, 0);
   function frame(ts) {
     const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
-    if (ctl.orbit) {
+    if (observe && !ctl.orbit) {
+      obsT += dt;
+      let tp = null, yaw = 0;
+      if (observe.ghost && ghosts[observe.ghost]) { const g = ghosts[observe.ghost]; tp = g.mesh.position; yaw = g.mesh.rotation.y; cam.position.copy(tp).add(V(0, 2.2, 7).applyAxisAngle(V(0, 1, 0), yaw)); }
+      else if (observe.spot) { tp = V(...observe.spot); const a = obsT * .3; cam.position.copy(tp).add(V(Math.cos(a) * 11, 4, Math.sin(a) * 11)); }
+      if (tp) cam.lookAt(tp);
+    } else if (ctl.orbit) {
       ctl.orbitT += dt * .08; scene.fog.near = 120; scene.fog.far = 320; cam.position.set(Math.cos(ctl.orbitT) * 110, 55, Math.sin(ctl.orbitT) * 110); cam.lookAt(0, 0, 0);
     } else {
       scene.fog.near = 40; scene.fog.far = 150;
@@ -308,7 +323,12 @@
       a.needsUpdate = true;
       memTex.offset.x += dt * .05; memTex.offset.y = Math.sin(ts / 4000) * .3;
     }
-    if (avatar) { avatar.visible = avatarOn && !ctl.orbit; avatar.position.copy(P); avatar.rotation.set(avatarForm ? .4 : ctl.pitch * .5, ctl.yaw + (avatarForm ? ts / 3000 : 0), 0, 'YXZ'); }
+    const now = performance.now();
+    for (const id in ghosts) {
+      const g = ghosts[id], k = Math.min(1, (now - g.t0) / g.dur);
+      g.mesh.position.lerpVectors(g.from, g.to, k); g.mesh.rotation.y = g.yaw; g.mesh.visible = g.cell === cell;
+    }
+    if (avatar) { avatar.visible = avatarOn && !ctl.orbit && !observe; avatar.position.copy(P); avatar.rotation.set(avatarForm ? .4 : ctl.pitch * .5, ctl.yaw + (avatarForm ? ts / 3000 : 0), 0, 'YXZ'); }
     renderer.render(scene, cam); requestAnimationFrame(frame);
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -370,6 +390,15 @@
     orbit(on) { ctl.orbit = on; if (!on) { P.copy(SPAWN); ctl.yaw = Math.PI; ctl.pitch = 0; } },
     spawn(c = cell) { if (c !== cell) setCell(c); P.copy(toWorld(SPAWN)); frozen = false; ctl.yaw = mz(c) > 0 ? Math.PI : 0; ctl.pitch = 0; ctl.orbit = false; },
     deselect() { select(null); },
+    yaw: () => ctl.yaw,
+    ghost(id, p, yaw, c, dur) {
+      let g = ghosts[id];
+      if (!g) { const m = botMesh(0xff9c7a); m.position.set(...p); scene.add(m); g = ghosts[id] = { mesh: m, from: V(...p), to: V(...p) }; }
+      g.from = g.mesh.position.clone(); if (g.cell !== c) g.from.set(...p); g.to = V(...p); g.t0 = performance.now(); g.dur = dur; g.yaw = yaw; g.cell = c;
+    },
+    ghostDrop(id) { if (ghosts[id]) { scene.remove(ghosts[id].mesh); delete ghosts[id]; } },
+    ghostIds: () => Object.keys(ghosts), ghostCell: id => ghosts[id] && ghosts[id].cell,
+    observe(o) { observe = o; obsT = 0; if (o) ctl.orbit = false; }, observing: () => observe,
     teleport(p, yaw = ctl.yaw, pitch = 0) { P.set(...p); ctl.yaw = yaw; ctl.pitch = pitch; ctl.orbit = false; },
     camPos: () => P,
     resize
