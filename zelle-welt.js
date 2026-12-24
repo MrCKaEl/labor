@@ -14,7 +14,7 @@
     oct: new T.OctahedronGeometry(.85, 0), tetra: new T.TetrahedronGeometry(.95, 0), box: new T.BoxGeometry(1.1, 1.1, 1.1),
     barrel: new T.CylinderGeometry(.55, .55, 1.3, 8), cyl: new T.CylinderGeometry(.35, .35, 2, 8), cone: new T.ConeGeometry(.65, 1.5, 8),
     torus: new T.TorusGeometry(.6, .22, 6, 12), ring: new T.TorusGeometry(.7, .1, 4, 16), knot: new T.TorusKnotGeometry(.5, .16, 40, 6),
-    rod: new T.CylinderGeometry(.14, .14, 3.4, 6), ell: new T.SphereGeometry(.7, 10, 8).scale(1.7, .9, .9), flat: new T.BoxGeometry(1.6, .7, 1.1)
+    rod: new T.CylinderGeometry(.14, .14, 3.4, 6), hex: new T.CylinderGeometry(.75, .75, .3, 6), ell: new T.SphereGeometry(.7, 10, 8).scale(1.7, .9, .9), flat: new T.BoxGeometry(1.6, .7, 1.1)
   };
   const STYLE = {
     cellulose: ['rod', 0xeaf7c0], pektin: ['dode', 0xe8c75a], desmotubulus: ['cyl', 0xe2b8cf], sterol: ['tetra', 0xfff3a0],
@@ -25,13 +25,17 @@
     ringdna: ['ring', 0xc6f06b], tpt: ['barrel', 0x5fd38a], ps2: ['flat', 0x2fbf5a], lhc: ['oct', 0x7be34f],
     plastocyanin: ['sphere', 0x4aa3ff, .6], rubisco: ['dode', 0x9bd66b], staerke: ['ell', 0xf4f0d8, 1.2], vatpase: ['barrel', 0x6fb7ff],
     anthocyan: ['sphere', 0xc040c8], osmotika: ['tetra', 0xffffff, .6], glykolyse: ['ico', 0xffe08a], aktin: ['rod', 0x9bd6c0],
-    mikrotubulus: ['cyl', 0x7fe0d0, 1.2], katalase: ['oct', 0xe8a87c]
+    mikrotubulus: ['cyl', 0x7fe0d0, 1.2], katalase: ['oct', 0xe8a87c],
+    phospholipid: ['lipid', 0xf6e7a0], chlorophyll: ['tetra', 0x34c759, .9], glucose: ['hex', 0xfff6c0], mrna: ['knot', 0x7ec8ff, .8],
+    exportprotein: ['dode', 0xff9fd0, .9], sauerstoff: ['o2', 0xff6b6b]
   };
   function structMesh(id) {
     const [g, c, s = 1] = STYLE[id] || ['ico', 0xffffff];
-    const mat = new T.MeshLambertMaterial({ color: c, emissive: 0x000000 });
+    const mat = new T.MeshPhongMaterial({ color: c, emissive: 0x000000, flatShading: true, shininess: 50, specular: 0x333333 });
     let m;
     if (g === 'atp') { m = new T.Group(); const a = new T.Mesh(new T.CylinderGeometry(.2, .2, 1.4, 6), mat); a.position.y = -.3; const b = new T.Mesh(G.sphere, mat); b.position.y = .6; b.scale.setScalar(.85); m.add(a, b); }
+    else if (g === 'lipid') { m = new T.Group(); const h = new T.Mesh(G.sphere, mat); h.position.y = .7; h.scale.setScalar(.75); m.add(h); [-.22, .22].forEach(x => { const t = new T.Mesh(new T.CylinderGeometry(.11, .11, 1.5, 5), mat); t.position.set(x, -.5, 0); m.add(t); }); }
+    else if (g === 'o2') { m = new T.Group(); [-.45, .45].forEach(x => { const a = new T.Mesh(G.sphere, mat); a.position.x = x; a.scale.setScalar(.8); m.add(a); }); }
     else m = new T.Mesh(G[g], mat);
     m.scale.multiplyScalar(s); m.userData.mat = mat; m.userData.color = c;
     return m;
@@ -43,20 +47,43 @@
   const WALL = { x: 62.5, y: 26.5, z: 40.5 }; // Zellwand
   const NOOK = { y: 8, z: 12, x: 70 };       // Blick in die Wand auf der linken Seite
 
-  function mat(c, o = 1, side = T.FrontSide) { return new T.MeshLambertMaterial({ color: c, transparent: o < 1, opacity: o, side, depthWrite: o >= 1 }); }
+  // Phong mit flachen Flächen: Low-Poly-Look mit Glanzlichtern, auf iPads noch flüssig
+  function mat(c, o = 1, side = T.FrontSide) { return new T.MeshPhongMaterial({ color: c, transparent: o < 1, opacity: o, side, depthWrite: o >= 1, flatShading: o >= 1, shininess: o < 1 ? 90 : 40, specular: o < 1 ? 0x556655 : 0x2a2a2a }); }
   function plane(w, h, m, pos, rot) { const p = new T.Mesh(new T.PlaneGeometry(w, h), m); p.position.copy(pos); p.rotation.set(...rot); root.add(p); return p; }
   function add(mesh, pos) { if (pos) mesh.position.copy(pos); root.add(mesh); return mesh; }
   function slot(site, pos) { slots.push({ site, pos }); }
 
-  function dotsTexture() {
-    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-    x.fillStyle = '#6f6a3a'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#e6d890';
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.beginPath(); x.arc(8 + i * 16, 8 + j * 16, 5, 0, 7); x.fill(); }
-    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t;
+  function canvasTex(n, draw) { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t; }
+  // Lipidköpfe in versetzten Reihen, weich gezeichnet, mit durchscheinendem Grund
+  function lipidTexture() {
+    return canvasTex(128, (x, n) => {
+      x.fillStyle = 'rgba(120,140,80,.25)'; x.fillRect(0, 0, n, n);
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 9; i++) {
+        const cx = i * 16 + (j % 2) * 8, cy = j * 16 + 8, g = x.createRadialGradient(cx - 2, cy - 2, 1, cx, cy, 6.5);
+        g.addColorStop(0, '#fbf3c8'); g.addColorStop(.6, '#cfc070'); g.addColorStop(1, 'rgba(200,180,90,0)');
+        x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 5.5, 0, 7); x.fill();
+      }
+    });
+  }
+  // Zellwand: gekreuzte Cellulosefibrillen in der grünlichen Matrix
+  function wallTexture(base) {
+    return canvasTex(128, (x, n) => {
+      x.fillStyle = base; x.fillRect(0, 0, n, n); x.lineWidth = 3;
+      for (let k = 0; k < 2; k++) for (let i = -n; i < 2 * n; i += 14) {
+        x.strokeStyle = k ? 'rgba(230,245,190,.28)' : 'rgba(230,245,190,.18)'; x.beginPath();
+        if (k) { x.moveTo(i, 0); x.lineTo(i + n * .6, n); } else { x.moveTo(0, i); x.lineTo(n, i - n * .3); } x.stroke();
+      }
+    });
+  }
+  function softDot() {
+    const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.4, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c);
   }
 
   function buildWall() {
-    const w = mat(0x86a64b), w2 = mat(0x6f9140);
+    const tw = wallTexture('#86a64b'), tw2 = wallTexture('#6f9140'); tw.repeat.set(5, 3); tw2.repeat.set(6, 4);
+    const w = new T.MeshLambertMaterial({ map: tw }), w2 = new T.MeshLambertMaterial({ map: tw2 });
     const { x, y, z } = WALL;
     plane(2 * z, 2 * y, w, V(x, 0, 0), [0, -Math.PI / 2, 0]);
     plane(2 * x, 2 * z, w2, V(0, y, 0), [Math.PI / 2, 0, 0]);
@@ -90,8 +117,8 @@
   }
 
   function buildMembrane() {
-    memTex = dotsTexture(); memTex.repeat.set(30, 12);
-    const m = new T.MeshLambertMaterial({ map: memTex, transparent: true, opacity: .42, depthWrite: false, side: T.FrontSide });
+    memTex = lipidTexture(); memTex.repeat.set(16, 7);
+    const m = new T.MeshLambertMaterial({ map: memTex, transparent: true, opacity: .45, depthWrite: false, side: T.FrontSide });
     const { x, y, z } = B; const X = x + 1, Y = y + 1, Z = z + 1;
     plane(2 * Z, 2 * Y, m, V(X, 0, 0), [0, -Math.PI / 2, 0]); plane(2 * Z, 2 * Y, m, V(-X, 0, 0), [0, Math.PI / 2, 0]);
     plane(2 * X, 2 * Z, m, V(0, Y, 0), [Math.PI / 2, 0, 0]); plane(2 * X, 2 * Z, m, V(0, -Y, 0), [-Math.PI / 2, 0, 0]);
@@ -156,7 +183,7 @@
   }
   function buildVacuole() {
     const c = V(18, 0, 4), r = V(26, 16, 22);
-    const v = add(new T.Mesh(new T.SphereGeometry(1, 24, 16), mat(0x5ea9c4, .22, T.DoubleSide)), c); v.scale.copy(r);
+    const v = add(new T.Mesh(new T.SphereGeometry(1, 24, 16), mat(0x6fc3e0, .2, T.DoubleSide)), c); v.scale.copy(r);
     [V(1, 0, 0), V(-.5, .6, .4), V(.2, -.7, -.6), V(0, .3, 1)].forEach(n => { n.normalize(); slot('v_tono', V(c.x + n.x * r.x, c.y + n.y * r.y, c.z + n.z * r.z)); });
     [V(10, 4, 0), V(24, -5, 8), V(18, 6, 14), V(28, 2, -6)].forEach(p => slot('v_saft', p));
   }
@@ -171,21 +198,21 @@
     slot('y_skelett', V(-1, 22, 8)); slot('y_skelett', V(53, -1, 4)); slot('y_skelett', V(18, -2, 33)); slot('y_skelett', V(26, 22, -20));
     [V(-10, 5, -28), V(0, -15, 15), V(45, 18, 5), V(-50, -10, -5), V(-10, 18, 30), V(50, -10, -12)].forEach(p => slot('y_sol', p));
     const n = 260, pos = new Float32Array(n * 3), geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    particles = { pts: new T.Points(geo, new T.PointsMaterial({ color: 0xbff0c0, size: .5, transparent: true, opacity: .7 })), curve, u: Array.from({ length: n }, () => rnd()), off: Array.from({ length: n }, () => V(rnd() * 4 - 2, rnd() * 4 - 2, rnd() * 4 - 2)) };
+    particles = { pts: new T.Points(geo, new T.PointsMaterial({ color: 0xd8ffd0, size: .75, map: softDot(), transparent: true, opacity: .8, depthWrite: false, blending: T.AdditiveBlending })), curve, u: Array.from({ length: n }, () => rnd()), off: Array.from({ length: n }, () => V(rnd() * 4 - 2, rnd() * 4 - 2, rnd() * 4 - 2)) };
     root.add(particles.pts);
   }
   function buildPerox(p) { add(new T.Mesh(new T.SphereGeometry(2.4, 10, 8), mat(0xe8a87c, .35, T.DoubleSide)), p); slot('p', p.clone()); }
 
   // Zellverbund: Alle Zellen haben denselben Bauplan, ungerade Zellen sind gespiegelt, und jede Zelle bekommt
   // ihre eigenen Strukturen aus einem festen Zufallswert. Gezeichnet wird nur die Zelle, in der man gerade ist.
-  let cell = 0, cells = 1;
+  let cell = 0, cells = 1, lk = false; // lk: Niveau Leistungskurs, sonst nur Strukturen der E-Phase
   const mz = c => c % 2 ? -1 : 1;
   const toWorld = (v, c = cell) => V(v.x, v.y, v.z * mz(c));
   const genCache = {};
   function gen(c) {
     if (genCache[c]) return genCache[c];
     let sd = 1000 + c * 7919; const r = () => { sd |= 0; sd = sd + 0x6D2B79F5 | 0; let t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-    const bySite = {}; D.structs.forEach(s => s.sites.forEach(si => (bySite[si] = bySite[si] || []).push(s.id)));
+    const bySite = {}; D.structs.filter(s => lk || !s.lk).forEach(s => s.sites.forEach(si => (bySite[si] = bySite[si] || []).push(s.id)));
     const out = []; let n = 0;
     slots.forEach(sl => {
       const list = bySite[sl.site]; if (!list) return;
@@ -341,9 +368,12 @@
       if (inited) return; inited = true;
       renderer = new T.WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'low-power' });
       renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); el.appendChild(renderer.domElement);
-      scene = new T.Scene(); scene.background = new T.Color(0x0d4a2e); scene.fog = new T.Fog(0x0d4a2e, 40, 150);
+      scene = new T.Scene(); scene.fog = new T.Fog(0x1f6447, 40, 150);
+      // Hintergrund mit Verlauf: oben heller, wie Licht von außen durch die Zellwand
+      scene.background = (() => { const c = document.createElement('canvas'); c.width = 2; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#3f9a6e'); g.addColorStop(.55, '#1f6447'); g.addColorStop(1, '#0a3220'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); return new T.CanvasTexture(c); })();
       cam = new T.PerspectiveCamera(70, 1, .1, 400); cam.position.copy(SPAWN); setAvatar(null);
-      scene.add(new T.HemisphereLight(0xffffff, 0x335533, .85)); const dl = new T.DirectionalLight(0xffffff, .5); dl.position.set(20, 40, 10); scene.add(dl);
+      scene.add(new T.HemisphereLight(0xf2fff0, 0x23402f, .8)); const dl = new T.DirectionalLight(0xfff0d2, .7); dl.position.set(30, 50, 20); scene.add(dl);
+      const fl = new T.DirectionalLight(0x9fd8ff, .25); fl.position.set(-30, -15, -25); scene.add(fl);
       root = new T.Group(); scene.add(root);
       buildWall(); buildMembrane(); buildNucleus(); buildER(); buildGolgi();
       buildMito(V(-8, 15, -26), .3); buildMito(V(42, -16, -28), -.5); buildMito(V(-48, -14, 28), 1.2);
@@ -355,6 +385,7 @@
     natives: () => natives, slots: () => slots.map(s => ({ site: s.site, pos: toWorld(s.pos) })),
     nativeInfo(id) { const m = /^c(\d+)n/.exec(id); if (!m) return null; const o = gen(+m[1]).find(n => n.id === id); return o ? { struct: o.struct, site: o.site, cell: +m[1] } : null; },
     cell: () => cell, cells: () => cells, isOrbit: () => ctl.orbit, setCells(n) { cells = n; if (cell >= n) setCell(0); },
+    setLevel(l) { const v = l === 'lk'; if (v === lk) return; lk = v; for (const k in genCache) delete genCache[k]; if (inited) populate(); },
     setCell(c) { if (c !== cell) setCell(c); },
     // Ausgänge in der Nähe: Plasmodesmen links und rechts, Golgi-Vesikel für die Exocytose
     exits() {
