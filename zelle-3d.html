@@ -133,6 +133,7 @@
   <li><b>Neue Formen:</b> Wer ein Versteck schon nach dem Rätsel oder dem Bereich findet oder mit passender Tarnung entkommt, darf eine neue Form wählen.</li>
   <li><b>Suchen:</b> Jedes Versteck hat eine Hinweiskarte. Zuerst ein Rätsel zur Funktion der Tarnung, nach jeder Fehlsuche ein deutlicherer Hinweis: erst der Bereich, dann die Tarnung. Tippe eine verdächtige Struktur an und drück „Durchsuchen“. Nach drei Fehlsuchen ist das Versteck entkommen.</li>
   <li><b>Punkte:</b> Fund nach dem Rätsel 3, nach dem Bereich 2, nach der Tarnung 1. Entkommen mit passender Tarnung bringt dem versteckten Team 3. Dann tauschen die Teams.</li>
+  <li><b>Niveau:</b> Die Lehrkraft wählt in der Lobby E-Phase (Standard) oder Leistungskurs. In der E-Phase sind die Rätsel in Alltagssprache und Spezialproteine wie die Cytochrom-c-Oxidase fehlen.</li>
   <li>Die Zelle ist nicht maßstabsgetreu: Du bist ein Nanoroboter, die Organellen sind riesig.</li>
 </ul><button id="close">Los geht's</button></div></div>
 
@@ -157,7 +158,11 @@ const TEAM=['Weiß','Grün'],MAXLOG=8,HIDE_RANGE=5;
 // ---------- Spiellogik (nur auf dem eröffnenden Gerät) ----------
 let S=null,SEC=null;
 let host=false,local=false,free=false,raum='',net=null,peers=[],status='',V=null,me=Netz.id,helloT=0;
-const fresh=()=>({phase:'lobby',round:1,hideTeam:0,players:{},score:[0,0],clues:[],objs:[],searched:[],log:[],fb:{},rw:{},cells:4,reveal:null,n:0});
+const fresh=()=>({phase:'lobby',round:1,hideTeam:0,players:{},score:[0,0],clues:[],objs:[],searched:[],log:[],fb:{},rw:{},cells:4,lvl:'e',reveal:null,n:0});
+// Niveau: E-Phase (Standard, leichtere Rätsel, keine Spezialproteine) oder Leistungskurs
+const isLk=()=>((host&&S)?S.lvl:V&&V.lvl)==='lk';
+const rid=st=>isLk()&&st.riddleLk||st.riddle;
+const pool=()=>D.structs.filter(x=>isLk()||!x.lk);
 const online=id=>local||peers.includes(id);
 const nickOf=id=>(S.players[id]||{}).nick||'?';
 function say(t){S.log.unshift(t);S.log.length=Math.min(S.log.length,MAXLOG)}
@@ -218,7 +223,7 @@ function startSeek(){
 }
 function finish(){
   S.clues.filter(c=>c.st==='open').forEach(c=>{c.st='escaped';if(!c.misfit){S.score[S.hideTeam]+=3;grant(c.owner);}});
-  S.reveal=S.clues.map(c=>{const h=SEC.c[c.nr],st=STRUCT[h.struct];return {nr:c.nr,k:h.k,nick:nickOf(c.owner),struct:st.name,site:SITE[h.site].name,area:AREA[SITE[h.site].area].name+inCell(h.cell),fit:!c.misfit,where:st.sites.map(s=>SITE[s].name),st:c.st,by:c.by,riddle:st.riddle}});
+  S.reveal=S.clues.map(c=>{const h=SEC.c[c.nr],st=STRUCT[h.struct];return {nr:c.nr,k:h.k,nick:nickOf(c.owner),struct:st.name,site:SITE[h.site].name,area:AREA[SITE[h.site].area].name+inCell(h.cell),fit:!c.misfit,where:st.sites.map(s=>SITE[s].name),st:c.st,by:c.by,riddle:rid(st)}});
   S.phase='end';say('Runde vorbei.');publish();
 }
 function nextRound(){S.hideTeam=1-S.hideTeam;S.round++;startRound();}
@@ -227,7 +232,7 @@ function pub(){
   for(const [id,p] of Object.entries(S.players))players[id]={nick:p.nick,team:p.team,on:online(id),hidden:S.phase==='hide'&&!!SEC?.hide[id]};
   const clues=S.clues.map(c=>{
     const h=SEC.c[c.nr],st=STRUCT[h.struct];
-    const all=[c.misfit?'Tarnung fällt auf: Sie passt nicht zu ihrem Ort.':'„'+st.riddle+'“','Bereich: '+AREA[SITE[h.site].area].name+inCell(h.cell),'Tarnung: '+st.name];
+    const all=[c.misfit?'Tarnung fällt auf: Sie passt nicht zu ihrem Ort.':'„'+rid(st)+'“','Bereich: '+AREA[SITE[h.site].area].name+inCell(h.cell),'Tarnung: '+st.name];
     return {...c,hints:all.slice(0,c.st==='open'?c.stage:3),tries:c.tries.map(s=>SITE[s].name),k:c.st==='open'?0:h.k};
   });
   return {...S,players,clues};
@@ -261,7 +266,7 @@ function fstore(key){
   o=o||{forms:START.slice(),claimed:0};o.save=()=>{try{sessionStorage.setItem(k,JSON.stringify({forms:o.forms,claimed:o.claimed}))}catch(e){}};return o;
 }
 const useKey=()=>local?'T'+V.hideTeam:me;
-const myForms=()=>free?D.structs.map(x=>x.id):fstore(useKey()).forms;
+const myForms=()=>{const ok=new Set(pool().map(x=>x.id));return free?[...ok]:fstore(useKey()).forms.filter(id=>ok.has(id));};
 const pendingKeys=()=>!V||free?[]:(local?['T0','T1']:[me]).filter(k=>(V.rw?.[k]||0)>fstore(k).claimed);
 function setForm(f){form=f;Welt.setForm(f);hud();}
 function openForms(){
@@ -270,9 +275,9 @@ function openForms(){
 }
 function openUnlock(){
   const key=pendingKeys()[0];if(!key)return;const st=fstore(key);
-  const opts=shuffle(D.structs.filter(x=>!st.forms.includes(x.id))).slice(0,3);
+  const opts=shuffle(pool().filter(x=>!st.forms.includes(x.id))).slice(0,3);
   if(!opts.length){st.claimed=V.rw[key];st.save();return toast('Du hast schon alle Formen.');}
-  sheet(local?`Team ${TEAM[+key[1]]}: neue Form`:'Neue Form freischalten','Wähle eine von drei Strukturen. Sie steht dir ab jetzt zum Verstecken zur Verfügung.',opts.map(x=>({t:x.name,s:x.riddle,go:()=>{
+  sheet(local?`Team ${TEAM[+key[1]]}: neue Form`:'Neue Form freischalten','Wähle eine von drei Strukturen. Sie steht dir ab jetzt zum Verstecken zur Verfügung.',opts.map(x=>({t:x.name,s:rid(x),go:()=>{
     st.forms.push(x.id);st.claimed++;st.save();closeSheet();toast('Neue Form: '+x.name);render();
   }})));
 }
@@ -364,7 +369,7 @@ function statusHtml(){
 function spawnCell(){if(local)return 0;let h=0;for(const ch of me)h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)%V.cells;}
 function syncWorld(){
   const r=role(),ph=V.phase;
-  Welt.setCells(V.cells);
+  Welt.setCells(V.cells);Welt.setLevel(V.lvl);
   let list=[];
   if(ph==='end')list=V.objs;
   else if(ph==='seek')list=V.objs;
@@ -442,7 +447,7 @@ function render(){
   let h=scoreHtml();
   if(r==='wait')h+=`<h3>Melde an …</h3><p class="muted">Warte auf das Gerät der Lehrkraft.</p>`;
   else if(ph==='lobby'){
-    if(host)h+=`<h3>Alle mit dem QR-Code beitreten lassen</h3><div class="qr">${Netz.qr(joinUrl())}</div><div class="code">${raum}</div>${teamsHtml(true)}<p class="muted">Antippen schiebt eine Person ins andere Team. Bis zum Start können alle die Steuerung üben.</p><div class="team"><h4>Zellverbund</h4><div class="chips">${[1,2,3,4].map(n=>`<button class="${V.cells===n?'ok':''}" data-cells="${n}">${n} ${n===1?'Zelle':'Zellen'}</button>`).join('')}</div><p class="muted" style="margin-top:6px">Faustregel: eine Zelle für je fünf bis sechs Personen.</p></div><button class="go" id="bStart" ${teamSize2(0)&&teamSize2(1)?'':'disabled'}>Runde starten</button>`;
+    if(host)h+=`<h3>Alle mit dem QR-Code beitreten lassen</h3><div class="qr">${Netz.qr(joinUrl())}</div><div class="code">${raum}</div>${teamsHtml(true)}<p class="muted">Antippen schiebt eine Person ins andere Team. Bis zum Start können alle die Steuerung üben.</p><div class="team"><h4>Zellverbund</h4><div class="chips">${[1,2,3,4].map(n=>`<button class="${V.cells===n?'ok':''}" data-cells="${n}">${n} ${n===1?'Zelle':'Zellen'}</button>`).join('')}</div><p class="muted" style="margin-top:6px">Faustregel: eine Zelle für je fünf bis sechs Personen.</p></div><div class="team"><h4>Niveau</h4><div class="chips">${[['e','E-Phase'],['lk','Leistungskurs']].map(([k,t])=>`<button class="${(V.lvl||'e')===k?'ok':''}" data-lvl="${k}">${t}</button>`).join('')}</div><p class="muted" style="margin-top:6px">${(V.lvl||'e')==='lk'?'Alle 40 Strukturen, Rätsel mit Fachbegriffen wie Membranpotenzial oder Citratzyklus.':'26 Strukturen, Rätsel in Alltagssprache, ohne Spezialproteine.'}</p></div><button class="go" id="bStart" ${teamSize2(0)&&teamSize2(1)?'':'disabled'}>Runde starten</button>`;
     else h+=`<h3>Du bist in Team ${TEAM[V.players[me].team]}</h3><p class="muted">Bis die Lehrkraft startet, kannst du die Steuerung üben und Strukturen antippen.</p>${teamsHtml(false)}`;
   }
   else if(ph==='hide'){
@@ -532,6 +537,7 @@ $('panel').addEventListener('click',e=>{
   if(b.dataset.nr){selNr=+b.dataset.nr;return render();}
   if(b.dataset.swap&&host&&!local){const p=S.players[b.dataset.swap];if(p&&!(S.phase==='hide'&&SEC.hide[b.dataset.swap])){p.team=1-p.team;publish();}return;}
   if(b.dataset.cells&&host){S.cells=+b.dataset.cells;return publish();}
+  if(b.dataset.lvl&&host&&S.phase==='lobby'){S.lvl=b.dataset.lvl==='lk'?'lk':'e';return publish();}
   if(b.id==='bStart')return startRound();
   if(b.id==='bSeek')return startSeek();
   if(b.id==='bEnd')return finish();

@@ -431,7 +431,7 @@ function openArea(aid){
   sheet(`${a.name}: wo genau?`,a.info,a.sites.map(s=>({t:s.name,s:s.info,go:()=>disguise(s.id)})));
 }
 function disguise(sid){
-  const s=SITE[sid],all=D.structs;
+  const s=SITE[sid],all=D.structs.filter(x=>!x.lk);
   const fit=shuffle(all.filter(x=>x.sites.includes(sid))).slice(0,3);
   const near=shuffle(all.filter(x=>!x.sites.includes(sid)&&x.sites.some(z=>SITE[z].area===s.area))).slice(0,2);
   const rest=shuffle(all.filter(x=>!x.sites.includes(sid)&&!near.includes(x))).slice(0,6-fit.length-near.length);
